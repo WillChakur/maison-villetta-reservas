@@ -1,0 +1,15 @@
+{
+	# Quando a API não responde, o Caddy registra o endereço pedido, e o do calendário leva o token.
+	log {
+		format filter {
+			request>uri regexp "^(/calendarios/[^/]+/).*" "$1..."
+		}
+	}
+}
+
+{$DOMINIO} {
+	request_body {
+		max_size 10KB
+	}
+	reverse_proxy api:8000
+}

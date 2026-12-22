@@ -1,0 +1,63 @@
+# Ambiente publicado, em um servidor só. O passo a passo está em docs/publicacao.md.
+#   docker compose -f infra/compose.prod.yml --env-file .env up -d --build --wait
+
+name: reservas-producao
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: reservas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?preencha no .env}
+      POSTGRES_DB: reservas
+    volumes:
+      - dados_postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reservas -d reservas"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: postgresql://reservas:${POSTGRES_PASSWORD}@db:5432/reservas
+      # Só o Caddy alcança esta porta, e ele descarta o X-Forwarded-For que vem de fora.
+      FORWARDED_ALLOW_IPS: "*"
+      WHATSAPP_NUMERO: ${WHATSAPP_NUMERO:?preencha no .env}
+      ORIGENS_PERMITIDAS: ${ORIGENS_PERMITIDAS:?preencha no .env}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:?preencha no .env}
+      ICS_TOKEN_MAISON: ${ICS_TOKEN_MAISON:?preencha no .env}
+      ICS_TOKEN_VILLETTA: ${ICS_TOKEN_VILLETTA:?preencha no .env}
+      ICS_TOKEN_PIEMONT: ${ICS_TOKEN_PIEMONT:?preencha no .env}
+      ICAL_MAISON_AIRBNB: ${ICAL_MAISON_AIRBNB}
+      ICAL_MAISON_GOOGLE: ${ICAL_MAISON_GOOGLE}
+      ICAL_VILLETTA_AIRBNB: ${ICAL_VILLETTA_AIRBNB}
+      ICAL_VILLETTA_GOOGLE: ${ICAL_VILLETTA_GOOGLE}
+      ICAL_PIEMONT_AIRBNB: ${ICAL_PIEMONT_AIRBNB}
+      ICAL_PIEMONT_GOOGLE: ${ICAL_PIEMONT_GOOGLE}
+
+  caddy:
+    image: caddy:2-alpine
+    restart: unless-stopped
+    # Sem esperar a API ficar saudável: uma agenda externa atrasada não pode tirar o site do ar.
+    depends_on:
+      - api
+    environment:
+      DOMINIO: ${DOMINIO:?preencha no .env}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - dados_caddy:/data
+
+volumes:
+  dados_postgres:
+  dados_caddy:

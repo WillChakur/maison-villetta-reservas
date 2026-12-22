@@ -1,0 +1,30 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+# Os mesmos comandos do README, para o que passa aqui passar também na sua máquina.
+jobs:
+  testes:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose build testes
+      - run: docker compose run --rm testes ruff check .
+      - run: docker compose run --rm testes ruff format --check .
+      - run: docker compose run --rm testes mypy
+      - run: docker compose run --rm testes
+
+  reserva-completa:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose up -d --build --wait
+      - run: docker compose run --rm testes python scripts/roteiro.py http://api:8000
+      - if: failure()
+        run: docker compose logs

@@ -1,0 +1,48 @@
+[project]
+name = "maison-villetta-reservas"
+version = "1.0.0"
+description = "API de reservas e disponibilidade dos chalés da Maison & Villetta"
+requires-python = ">=3.13"
+authors = [{ name = "William Chakur" }]
+dependencies = [
+    "fastapi>=0.168.4",
+    "httpx>=0.29.0",
+    "psycopg[binary,pool]>=3.3.10",
+    "tzdata>=2026.6",
+    "uvicorn[standard]>=0.58.0",
+]
+
+[dependency-groups]
+dev = [
+    "mypy>=2.5.0",
+    "pytest>=9.2.0",
+    "ruff>=0.17.8",
+]
+
+[build-system]
+requires = ["uv_build>=0.14.0,<0.15"]
+build-backend = "uv_build"
+
+[tool.uv.build-backend]
+module-name = "reservas"
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+addopts = "-ra --strict-markers"
+
+[tool.ruff]
+line-length = 100
+src = ["src", "tests", "scripts"]
+
+[tool.ruff.lint]
+select = ["A", "ASYNC", "B", "C4", "E", "F", "I", "PT", "RUF", "S", "SIM", "UP", "W"]
+ignore = ["S101"]
+
+[tool.ruff.lint.per-file-ignores]
+"tests/*" = ["S"]
+"scripts/*" = ["S311"]
+
+[tool.mypy]
+strict = true
+platform = "linux"
+files = ["src", "scripts", "tests"]

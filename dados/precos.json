@@ -1,0 +1,230 @@
+{
+  "tarifas": {
+    "maison": {
+      "diaria": 340,
+      "fimDeSemana": 430,
+      "limpeza": 0
+    },
+    "villetta": {
+      "diaria": 520,
+      "fimDeSemana": 590,
+      "limpeza": 0
+    },
+    "piemont": {
+      "diaria": 450,
+      "fimDeSemana": 650,
+      "limpeza": 0
+    }
+  },
+  "minimoNoites": 1,
+  "temporadas": [
+    {
+      "nome": "Natal",
+      "de": "2026-12-23",
+      "ate": "2026-12-25",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 2
+    },
+    {
+      "nome": "Réveillon",
+      "de": "2026-12-29",
+      "ate": "2027-01-01",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 3
+    },
+    {
+      "nome": "Carnaval",
+      "de": "2027-02-05",
+      "ate": "2027-02-09",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 2
+    },
+    {
+      "nome": "Páscoa",
+      "de": "2027-03-25",
+      "ate": "2027-03-27",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 2
+    },
+    {
+      "nome": "Feriado de 1º de maio",
+      "de": "2027-04-30",
+      "ate": "2027-05-01",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 2
+    },
+    {
+      "nome": "Corpus Christi",
+      "de": "2027-05-26",
+      "ate": "2027-05-29",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 2
+    },
+    {
+      "nome": "Temporada de inverno",
+      "de": "2027-06-01",
+      "ate": "2027-07-31",
+      "tarifas": {
+        "maison": {
+          "diaria": 480,
+          "fimDeSemana": 580
+        },
+        "villetta": {
+          "diaria": 680,
+          "fimDeSemana": 740
+        },
+        "piemont": {
+          "diaria": 650,
+          "fimDeSemana": 780
+        }
+      },
+      "minimoNoites": 2
+    },
+    {
+      "nome": "Feriado de 7 de setembro",
+      "de": "2027-09-04",
+      "ate": "2027-09-06",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 2
+    },
+    {
+      "nome": "Feriado de 12 de outubro",
+      "de": "2027-10-09",
+      "ate": "2027-10-11",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 2
+    },
+    {
+      "nome": "Feriado de Finados",
+      "de": "2027-10-30",
+      "ate": "2027-11-01",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 2
+    },
+    {
+      "nome": "Feriado de 15 de novembro",
+      "de": "2027-11-12",
+      "ate": "2027-11-14",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 2
+    },
+    {
+      "nome": "Feriado de 20 de novembro",
+      "de": "2027-11-19",
+      "ate": "2027-11-20",
+      "tarifas": {
+        "maison": {
+          "diaria": 500
+        },
+        "villetta": {
+          "diaria": 720
+        },
+        "piemont": {
+          "diaria": 700
+        }
+      },
+      "minimoNoites": 2
+    }
+  ],
+  "sinal": 0.5
+}

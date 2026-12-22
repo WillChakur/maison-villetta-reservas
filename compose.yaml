@@ -1,0 +1,70 @@
+# Ambiente local. Sobe sem .env, com agendas inventadas e senhas que só valem nesta máquina.
+# O ambiente publicado está em infra/compose.prod.yml.
+
+services:
+  db:
+    image: postgres:18-alpine
+    environment:
+      POSTGRES_USER: reservas
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-local}
+      POSTGRES_DB: reservas
+    ports:
+      - "127.0.0.1:${PORTA_DO_BANCO:-5432}:5432"
+    volumes:
+      - dados_postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U reservas -d reservas"]
+      interval: 2s
+      timeout: 5s
+      retries: 30
+
+  api:
+    build: .
+    depends_on:
+      db:
+        condition: service_healthy
+      agendas-de-exemplo:
+        condition: service_started
+    environment:
+      DATABASE_URL: postgresql://reservas:${POSTGRES_PASSWORD:-local}@db:5432/reservas
+      WHATSAPP_NUMERO: ${WHATSAPP_NUMERO:-5511900000000}
+      ADMIN_TOKEN: ${ADMIN_TOKEN:-token-local-da-anfitria}
+      ORIGENS_PERMITIDAS: ${ORIGENS_PERMITIDAS:-http://localhost:4321}
+      ICS_TOKEN_MAISON: ${ICS_TOKEN_MAISON:-token-local-maison}
+      ICS_TOKEN_VILLETTA: ${ICS_TOKEN_VILLETTA:-token-local-villetta}
+      ICS_TOKEN_PIEMONT: ${ICS_TOKEN_PIEMONT:-token-local-piemont}
+      ICAL_MAISON_AIRBNB: ${ICAL_MAISON_AIRBNB-http://agendas-de-exemplo:8001/maison/airbnb.ics}
+      ICAL_MAISON_GOOGLE: ${ICAL_MAISON_GOOGLE-http://agendas-de-exemplo:8001/maison/google.ics}
+      ICAL_VILLETTA_AIRBNB: ${ICAL_VILLETTA_AIRBNB-http://agendas-de-exemplo:8001/villetta/airbnb.ics}
+      ICAL_VILLETTA_GOOGLE: ${ICAL_VILLETTA_GOOGLE-}
+      ICAL_PIEMONT_AIRBNB: ${ICAL_PIEMONT_AIRBNB-http://agendas-de-exemplo:8001/piemont/airbnb.ics}
+      ICAL_PIEMONT_GOOGLE: ${ICAL_PIEMONT_GOOGLE-}
+    ports:
+      - "127.0.0.1:${PORTA_DA_API:-8000}:8000"
+
+  agendas-de-exemplo:
+    image: python:3.13-slim
+    command: ["python", "-u", "/app/agendas_de_exemplo.py"]
+    init: true
+    volumes:
+      - ./scripts/agendas_de_exemplo.py:/app/agendas_de_exemplo.py:ro
+
+  testes:
+    profiles: [testes]
+    build:
+      context: .
+      target: testes
+    depends_on:
+      db:
+        condition: service_healthy
+    environment:
+      TEST_DATABASE_URL: postgresql://reservas:${POSTGRES_PASSWORD:-local}@db:5432/postgres
+    volumes:
+      - ./src:/app/src:ro
+      - ./tests:/app/tests:ro
+      - ./scripts:/app/scripts:ro
+      - ./sql:/app/sql:ro
+      - ./dados:/app/dados:ro
+
+volumes:
+  dados_postgres:

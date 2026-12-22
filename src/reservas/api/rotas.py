@@ -1,0 +1,288 @@
+import hmac
+from dataclasses import dataclass
+from datetime import date, datetime, timedelta
+from typing import Annotated, Any
+
+from fastapi import APIRouter, Depends, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from psycopg import OperationalError
+
+from reservas.api.esquemas import (
+    CotacaoDaEstadia,
+    Dia,
+    Disponibilidade,
+    Erro,
+    LinhaDaCotacao,
+    NovoPedido,
+    PedidoCriado,
+    PedidoDaAnfitria,
+    Saude,
+    SaudeDaFonte,
+)
+from reservas.config import Config
+from reservas.dominio.chales import Chale
+from reservas.dominio.datas import DIAS_DE_AGENDA, Estadia, Relogio
+from reservas.dominio.ical import gerar_calendario
+from reservas.dominio.pedidos import Pedido, link_do_whatsapp, validar_estadia
+from reservas.dominio.precos import Cotacao, TabelaDePrecos, calcular_estadia
+from reservas.limites import LimitePorVisitante
+from reservas.repositorio import Repositorio
+
+ATRASO_TOLERADO = timedelta(hours=1)
+
+
+class ErroDaApi(Exception):
+    def __init__(
+        self, status: int, codigo: str, mensagem: str, cabecalhos: dict[str, str] | None = None
+    ) -> None:
+        super().__init__(mensagem)
+        self.status = status
+        self.codigo = codigo
+        self.mensagem = mensagem
+        self.cabecalhos = cabecalhos
+
+
+@dataclass(frozen=True, slots=True)
+class Servicos:
+    config: Config
+    repositorio: Repositorio
+    tabela: TabelaDePrecos
+    limite: LimitePorVisitante
+    relogio: Relogio
+
+
+# As dependências são async mesmo sem await: o FastAPI manda as síncronas para outra thread.
+async def _servicos(request: Request) -> Servicos:
+    servicos: Servicos = request.app.state.servicos
+    return servicos
+
+
+ServicosDaApi = Annotated[Servicos, Depends(_servicos)]
+
+
+async def _limitar_pedidos(request: Request, servicos: ServicosDaApi) -> None:
+    ip = request.client.host if request.client else ""
+    if espera := servicos.limite.segundos_de_espera(ip):
+        raise ErroDaApi(
+            429,
+            "muitas_tentativas",
+            "Muitas tentativas seguidas. Tente de novo em alguns minutos.",
+            {"Retry-After": str(espera)},
+        )
+
+
+async def _exigir_anfitria(
+    servicos: ServicosDaApi,
+    credencial: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(HTTPBearer(auto_error=False, description="O ADMIN_TOKEN do servidor.")),
+    ],
+) -> None:
+    recebido = credencial.credentials if credencial else ""
+    if not _tokens_iguais(recebido, servicos.config.token_admin):
+        raise ErroDaApi(
+            401, "nao_autorizado", "Token ausente ou inválido.", {"WWW-Authenticate": "Bearer"}
+        )
+
+
+def _tokens_iguais(recebido: str, esperado: str) -> bool:
+    """Compara em tempo constante. Um token que não foi configurado não abre nada."""
+    return bool(esperado) and hmac.compare_digest(recebido.encode(), esperado.encode())
+
+
+def _erros(*status: int) -> dict[int | str, dict[str, Any]]:
+    descricoes = {
+        400: "Chalé desconhecido",
+        401: "Token ausente ou inválido",
+        404: "Não encontrado",
+        409: "As datas estão ocupadas ou o pedido foi cancelado",
+        422: "Datas ou campos inválidos",
+        429: "Muitas tentativas seguidas",
+        503: "A agenda ou o banco não respondeu",
+    }
+    return {codigo: {"model": Erro, "description": descricoes[codigo]} for codigo in status}
+
+
+publicas = APIRouter()
+da_anfitria = APIRouter(
+    prefix="/api/v1/admin/pedidos",
+    tags=["Anfitriã"],
+    dependencies=[Depends(_exigir_anfitria)],
+    responses=_erros(401, 404, 409, 503),
+)
+
+
+@publicas.get(
+    "/api/v1/disponibilidade",
+    tags=["Hóspede"],
+    summary="Noites ocupadas dos próximos 12 meses",
+    response_model_exclude_none=True,
+    responses=_erros(400, 503),
+)
+async def disponibilidade(chale: Chale, servicos: ServicosDaApi) -> Disponibilidade:
+    """Junta as reservas do Airbnb, do Google e as diretas, e devolve só as datas."""
+    sincronizacoes = await _exigir_agendas(servicos, chale)
+    agora = servicos.relogio()
+    hoje = agora.date()
+    ocupado = await servicos.repositorio.periodos_ocupados(
+        chale, hoje, hoje + timedelta(days=DIAS_DE_AGENDA)
+    )
+    if not sincronizacoes and not ocupado:
+        return Disponibilidade(chale=chale, agenda=False)
+    return Disponibilidade(
+        chale=chale, agenda=True, atualizado_em=min(sincronizacoes, default=agora), ocupado=ocupado
+    )
+
+
+@publicas.get(
+    "/api/v1/cotacao",
+    tags=["Hóspede"],
+    summary="Preço e disponibilidade de uma estadia",
+    responses=_erros(400, 422, 503),
+)
+async def cotacao(
+    chale: Chale, entrada: Dia, saida: Dia, servicos: ServicosDaApi
+) -> CotacaoDaEstadia:
+    """Calcula o mesmo valor que a página /reservar/ mostra."""
+    estadia = validar_estadia(entrada, saida, servicos.relogio().date(), servicos.tabela)
+    await _exigir_agendas(servicos, chale)
+    ocupado = await servicos.repositorio.periodos_ocupados(chale, entrada, saida)
+    valores = calcular_estadia(servicos.tabela, chale, estadia)
+    primeira_noite_ocupada = ocupado[0][0] if ocupado else None
+    return _montar_cotacao(servicos.tabela, chale, estadia, valores, primeira_noite_ocupada)
+
+
+@publicas.post(
+    "/api/v1/pedidos",
+    tags=["Hóspede"],
+    summary="Segura as datas por 30 minutos",
+    status_code=201,
+    dependencies=[Depends(_limitar_pedidos)],
+    responses=_erros(400, 409, 422, 429, 503),
+)
+async def criar_pedido(novo: NovoPedido, servicos: ServicosDaApi) -> PedidoCriado:
+    """Cria a pré-reserva e devolve o link do WhatsApp com o resumo e o código do pedido."""
+    estadia = validar_estadia(novo.entrada, novo.saida, servicos.relogio().date(), servicos.tabela)
+    await _exigir_agendas(servicos, novo.chale)
+    valores = calcular_estadia(servicos.tabela, novo.chale, estadia)
+    pedido = await servicos.repositorio.criar_pedido(novo.chale, estadia, novo.pessoas, valores)
+    assert pedido.expira_em
+    return PedidoCriado(
+        codigo=pedido.codigo,
+        expira_em=pedido.expira_em,
+        cotacao=_montar_cotacao(servicos.tabela, novo.chale, estadia, valores, None),
+        whatsapp_base_url=link_do_whatsapp(servicos.config.numero_do_whatsapp, pedido),
+    )
+
+
+@da_anfitria.post("/{codigo}/confirmar", summary="Confirma o pedido depois do sinal")
+async def confirmar(codigo: str, servicos: ServicosDaApi) -> PedidoDaAnfitria:
+    """Pode repetir sem efeito. Um pedido expirado volta a valer se as datas continuam livres."""
+    return _montar_pedido(await servicos.repositorio.confirmar(codigo))
+
+
+@da_anfitria.post("/{codigo}/cancelar", summary="Cancela o pedido e libera as datas")
+async def cancelar(codigo: str, servicos: ServicosDaApi) -> PedidoDaAnfitria:
+    """Pode repetir sem efeito. Um pedido cancelado não volta."""
+    return _montar_pedido(await servicos.repositorio.cancelar(codigo))
+
+
+@publicas.get(
+    "/calendarios/{chale}/{token}.ics",
+    tags=["Airbnb"],
+    summary="Reservas diretas confirmadas, em iCal",
+    response_class=Response,
+    responses={200: {"content": {"text/calendar": {}}}, **_erros(404, 503)},
+)
+async def calendario(chale: str, token: str, servicos: ServicosDaApi) -> Response:
+    """O Airbnb importa este link para bloquear as datas das reservas diretas."""
+    if not _tokens_iguais(token, servicos.config.tokens_ics.get(chale, "")):
+        raise ErroDaApi(404, "nao_encontrado", "Calendário não encontrado.")
+    reservas = await servicos.repositorio.reservas_para_exportar(Chale(chale))
+    return Response(gerar_calendario(reservas), media_type="text/calendar; charset=utf-8")
+
+
+@publicas.get(
+    "/healthz",
+    tags=["Operação"],
+    summary="Situação do banco e das agendas",
+    responses={503: {"model": Saude, "description": "Banco fora do ar ou agenda atrasada"}},
+)
+async def saude(resposta: Response, servicos: ServicosDaApi) -> Saude:
+    try:
+        situacoes = await servicos.repositorio.situacao_das_fontes()
+    except OperationalError:
+        resposta.status_code = 503
+        return Saude(banco="fora do ar", fontes=[])
+
+    agora = servicos.relogio()
+    fontes = []
+    for situacao in situacoes:
+        atraso = agora - situacao.sincronizada_em if situacao.sincronizada_em else None
+        fontes.append(
+            SaudeDaFonte(
+                chale=situacao.chale,
+                origem=situacao.origem,
+                em_dia=atraso is not None and atraso <= ATRASO_TOLERADO,
+                segundos_desde_a_ultima=None if atraso is None else int(atraso.total_seconds()),
+            )
+        )
+    if not all(fonte.em_dia for fonte in fontes):
+        resposta.status_code = 503
+    return Saude(banco="ok", fontes=fontes)
+
+
+async def _exigir_agendas(servicos: Servicos, chale: Chale) -> list[datetime]:
+    """Quando cada agenda do chalé respondeu pela última vez.
+
+    Se uma delas nunca respondeu, a API não tem como dizer que uma noite está livre.
+    """
+    fontes = [f for f in await servicos.repositorio.situacao_das_fontes() if f.chale == chale]
+    momentos = [fonte.sincronizada_em for fonte in fontes if fonte.sincronizada_em]
+    if len(momentos) < len(fontes):
+        raise ErroDaApi(503, "agenda_indisponivel", "A agenda não respondeu.")
+    return momentos
+
+
+def _montar_cotacao(
+    tabela: TabelaDePrecos,
+    chale: Chale,
+    estadia: Estadia,
+    valores: Cotacao,
+    primeira_noite_ocupada: date | None,
+) -> CotacaoDaEstadia:
+    return CotacaoDaEstadia(
+        chale=chale,
+        entrada=estadia.entrada,
+        saida=estadia.saida,
+        noites=len(estadia),
+        minimo_noites=tabela.minimo_de_noites(estadia.entrada),
+        disponivel=primeira_noite_ocupada is None,
+        primeira_noite_ocupada=primeira_noite_ocupada,
+        linhas=[
+            LinhaDaCotacao(
+                rotulo=linha.rotulo,
+                noites=linha.noites,
+                diaria=linha.diaria,
+                subtotal=linha.subtotal,
+            )
+            for linha in valores.linhas
+        ],
+        limpeza=valores.limpeza,
+        total=valores.total,
+        sinal=valores.sinal,
+    )
+
+
+def _montar_pedido(pedido: Pedido) -> PedidoDaAnfitria:
+    return PedidoDaAnfitria(
+        codigo=pedido.codigo,
+        estado=pedido.estado,
+        chale=pedido.chale,
+        entrada=pedido.estadia.entrada,
+        saida=pedido.estadia.saida,
+        pessoas=pedido.pessoas,
+        total=pedido.total,
+        sinal=pedido.sinal,
+        expira_em=pedido.expira_em,
+    )

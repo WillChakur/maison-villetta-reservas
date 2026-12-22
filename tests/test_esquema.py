@@ -1,0 +1,117 @@
+"""O que o banco garante sozinho, mesmo se o código da API errar."""
+
+import asyncio
+import itertools
+from typing import Any
+
+import pytest
+from psycopg.errors import CheckViolation, ExclusionViolation
+
+from reservas.db import Pool, aplicar_esquema
+
+pytestmark = pytest.mark.anyio
+
+_numeros = itertools.count()
+
+
+async def inserir(pool: Pool, chale: str, entrada: str, saida: str, **colunas: Any) -> None:
+    valores = {
+        "chale": chale,
+        "origem": "direta",
+        "estado": "confirmada",
+        "entrada": entrada,
+        "saida": saida,
+        "uid": None,
+        "codigo": f"MV-{next(_numeros)}",
+        "pessoas": 2,
+        "total": 1200_00,
+        "expira_em": None,
+    } | colunas
+    async with pool.connection() as conexao:
+        await conexao.execute(
+            """
+            INSERT INTO ocupacoes (chale, origem, estado, estadia, uid_externo, codigo_pedido,
+                pessoas, total_centavos, criado_em, atualizado_em, expira_em)
+            VALUES (%(chale)s, %(origem)s, %(estado)s, daterange(%(entrada)s, %(saida)s), %(uid)s,
+                %(codigo)s, %(pessoas)s, %(total)s, now(), now(), %(expira_em)s)
+            """,
+            valores,
+        )
+
+
+async def test_saida_e_entrada_no_mesmo_dia_nao_se_sobrepoem(pool: Pool) -> None:
+    await inserir(pool, "maison", "2027-01-15", "2027-01-17")
+    await inserir(pool, "maison", "2027-01-17", "2027-01-19")
+
+
+async def test_a_mesma_estadia_cabe_em_chales_diferentes(pool: Pool) -> None:
+    await inserir(pool, "maison", "2027-01-15", "2027-01-18")
+    await inserir(pool, "villetta", "2027-01-15", "2027-01-18")
+
+
+@pytest.mark.parametrize("estado", ["cancelada", "expirada"])
+async def test_reserva_encerrada_nao_segura_as_datas(pool: Pool, estado: str) -> None:
+    await inserir(pool, "maison", "2027-01-15", "2027-01-18", estado=estado)
+    await inserir(pool, "maison", "2027-01-15", "2027-01-18")
+
+
+@pytest.mark.parametrize(
+    ("entrada", "saida"),
+    [
+        ("2027-01-15", "2027-01-18"),
+        ("2027-01-14", "2027-01-16"),
+        ("2027-01-17", "2027-01-20"),
+        ("2027-01-16", "2027-01-17"),
+        ("2027-01-10", "2027-01-25"),
+    ],
+    ids=["igual", "pega-o-comeco", "pega-o-fim", "por-dentro", "por-fora"],
+)
+async def test_duas_reservas_diretas_nunca_dividem_uma_noite(
+    pool: Pool, entrada: str, saida: str
+) -> None:
+    await inserir(pool, "maison", "2027-01-15", "2027-01-18")
+
+    with pytest.raises(ExclusionViolation):
+        await inserir(pool, "maison", entrada, saida)
+
+
+async def test_a_mesma_estadia_pode_estar_na_api_no_google_e_no_airbnb(pool: Pool) -> None:
+    externa = {"codigo": None, "pessoas": None, "total": None}
+    await inserir(pool, "maison", "2027-01-15", "2027-01-18")
+    await inserir(pool, "maison", "2027-01-15", "2027-01-18", origem="google", uid="1", **externa)
+    await inserir(pool, "maison", "2027-01-15", "2027-01-18", origem="airbnb", uid="1", **externa)
+
+
+@pytest.mark.parametrize(
+    "colunas",
+    [
+        {"pessoas": None},
+        {"pessoas": 3},
+        {"total": None},
+        {"total": 0},
+        {"codigo": None},
+        {"estado": "aguardando_sinal"},
+        {"expira_em": "2027-01-10T12:30:00-03:00"},
+        {"origem": "airbnb"},
+        {"entrada": None},
+        {"saida": "2027-01-15"},
+    ],
+    ids=lambda colunas: "-".join(f"{nome}-{valor}" for nome, valor in colunas.items()),
+)
+async def test_reserva_direta_incompleta_ou_incoerente_e_recusada(
+    pool: Pool, colunas: dict[str, Any]
+) -> None:
+    with pytest.raises(CheckViolation):
+        await inserir(
+            pool, "maison", **({"entrada": "2027-01-15", "saida": "2027-01-18"} | colunas)
+        )
+
+
+async def test_o_esquema_pode_ser_aplicado_de_novo_por_varias_instancias(pool: Pool) -> None:
+    await inserir(pool, "maison", "2027-01-15", "2027-01-18")
+
+    await asyncio.gather(*(aplicar_esquema(pool) for _ in range(5)))
+
+    async with pool.connection() as conexao:
+        cursor = await conexao.execute("SELECT count(*) FROM ocupacoes")
+        assert await cursor.fetchone() == (1,)

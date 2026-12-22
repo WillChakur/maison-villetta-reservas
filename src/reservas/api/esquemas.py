@@ -1,0 +1,119 @@
+"""Formato das requisições e respostas HTTP. Por dentro os valores são centavos; no JSON, reais."""
+
+import re
+from datetime import date, datetime
+from typing import Annotated, Literal
+
+from pydantic import (
+    BaseModel,
+    BeforeValidator,
+    ConfigDict,
+    Field,
+    PlainSerializer,
+    WithJsonSchema,
+)
+from pydantic.alias_generators import to_camel
+
+from reservas.dominio.chales import HOSPEDES_POR_CHALE, Chale
+from reservas.dominio.pedidos import Estado, Origem
+from reservas.dominio.precos import em_reais
+
+
+def _so_ano_mes_dia(valor: object) -> object:
+    """O tipo date do Pydantic também aceita números, que viram datas de 1970."""
+    if not isinstance(valor, str) or not re.fullmatch(r"\d{4}-\d{2}-\d{2}", valor, re.ASCII):
+        raise ValueError("use o formato AAAA-MM-DD")
+    return valor
+
+
+Dia = Annotated[date, BeforeValidator(_so_ano_mes_dia)]
+Reais = Annotated[
+    int,
+    PlainSerializer(em_reais),
+    WithJsonSchema({"type": "number", "examples": [1200]}, mode="serialization"),
+]
+
+
+class _Modelo(BaseModel):
+    model_config = ConfigDict(
+        alias_generator=to_camel, validate_by_name=True, serialize_by_alias=True
+    )
+
+
+class Erro(_Modelo):
+    erro: Literal[True] = True
+    codigo: str
+    mensagem: str
+
+
+class Disponibilidade(_Modelo):
+    chale: Chale
+    agenda: Annotated[bool, Field(description="false quando o chalé não tem agenda ligada")]
+    atualizado_em: datetime | None = None
+    ocupado: Annotated[
+        list[tuple[date, date]] | None,
+        Field(description="Pares [primeira noite, dia da saída]. O dia da saída fica livre."),
+    ] = None
+
+
+class LinhaDaCotacao(_Modelo):
+    rotulo: str
+    noites: int
+    diaria: Reais
+    subtotal: Reais
+
+
+class CotacaoDaEstadia(_Modelo):
+    chale: Chale
+    entrada: date
+    saida: date
+    noites: int
+    minimo_noites: int
+    disponivel: bool
+    primeira_noite_ocupada: date | None
+    linhas: list[LinhaDaCotacao]
+    limpeza: Reais
+    total: Reais
+    sinal: Reais | None
+
+
+class NovoPedido(_Modelo):
+    """Sem nome, telefone nem e-mail. Um campo a mais é recusado para nada pessoal chegar aqui."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    chale: Chale
+    entrada: Dia
+    saida: Dia
+    pessoas: Annotated[int, Field(strict=True, ge=1, le=HOSPEDES_POR_CHALE)]
+
+
+class PedidoCriado(_Modelo):
+    codigo: Annotated[str, Field(examples=["MV-7K2Q"])]
+    expira_em: datetime
+    cotacao: CotacaoDaEstadia
+    whatsapp_base_url: str
+
+
+class PedidoDaAnfitria(_Modelo):
+    codigo: str
+    estado: Estado
+    chale: Chale
+    entrada: date
+    saida: date
+    pessoas: int
+    total: Reais
+    sinal: Reais | None
+    expira_em: datetime | None
+
+
+class SaudeDaFonte(_Modelo):
+    chale: Chale
+    origem: Origem
+    em_dia: bool
+    segundos_desde_a_ultima: int | None
+
+
+class Saude(_Modelo):
+    banco: Literal["ok", "fora do ar"]
+    fontes: list[SaudeDaFonte]

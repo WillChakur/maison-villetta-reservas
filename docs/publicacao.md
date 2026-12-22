@@ -1,0 +1,102 @@
+# Como publicar a API em um servidor
+
+Este guia põe a API no ar ao lado do `disponibilidade.php`, que continua atendendo o site até você decidir trocar.
+
+Os passos 2 a 4, a cópia e a restauração do banco foram testados em um computador, com `localhost` como domínio e agendas inventadas. Nenhum foi executado ainda em um servidor público.
+
+## Antes de começar
+
+- Tenha um servidor Linux com Docker e o plugin Compose. Abra as portas 80 e 443 nele.
+- Crie um registro DNS do tipo `A` que aponte o subdomínio da API para o servidor. Não crie um `AAAA`: em IPv6 o Docker pode esconder o endereço do visitante, e o limite de pedidos contaria todos como um só.
+- Separe os links secretos das agendas do Airbnb e do Google de cada chalé.
+
+## 1. Baixe o projeto no servidor
+
+```sh
+git clone <endereço do repositório> reservas
+cd reservas
+cp .env.exemplo .env
+chmod 600 .env
+```
+
+## 2. Preencha o `.env`
+
+Gere um valor diferente para a senha do banco e para cada token:
+
+```sh
+python3 -c "import secrets; print(secrets.token_urlsafe(32))"
+```
+
+Em `ORIGENS_PERMITIDAS`, escreva o endereço do site, com `https://` e sem barra no final. O navegador bloqueia a chamada do site se esse valor estiver errado.
+
+## 3. Inicie os serviços
+
+```sh
+docker compose -f infra/compose.prod.yml --env-file .env up -d --build --wait
+```
+
+O comando falha com o nome da variável se faltar alguma no `.env`. O Caddy pede o certificado HTTPS sozinho na primeira visita.
+
+## 4. Confira
+
+```sh
+curl -fsS https://api.exemplo.com.br/healthz
+```
+
+A resposta tem `"banco":"ok"` e `"emDia":true` em cada agenda. Se uma agenda falhou, veja o motivo com `docker compose -f infra/compose.prod.yml --env-file .env logs api`.
+
+## 5. Compare com o site atual
+
+Rode do seu computador:
+
+```sh
+uv run python scripts/comparar_sombra.py \
+    https://maisonvilleta.com.br/disponibilidade.php \
+    https://api.exemplo.com.br/api/v1/disponibilidade
+```
+
+O script sai com 0 quando os três chalés são iguais, com 1 quando alguma noite difere e com 2 quando um lado não respondeu. Uma reserva nova pode aparecer em um lado minutos antes do outro. Se houver diferença, espere 15 minutos e rode de novo.
+
+Só troque o site depois de dois dias sem diferenças. A resposta tem o mesmo formato da atual, então a troca é o endereço dentro do `fetch` da página `/reservar/`.
+
+## 6. Ligue o calendário ao Airbnb
+
+No calendário de cada chalé no Airbnb, importe o endereço dele:
+
+```text
+https://api.exemplo.com.br/calendarios/maison/<ICS_TOKEN_MAISON>.ics
+```
+
+O Airbnb passa a bloquear as datas das reservas diretas confirmadas. Ele busca o calendário no ritmo dele, não na hora.
+
+## Confirmar ou cancelar um pedido
+
+Abra `/docs`, clique em **Authorize**, cole o `ADMIN_TOKEN` e use as rotas da seção **Anfitriã** com o código que chegou no WhatsApp. Pelo terminal:
+
+```sh
+curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
+    https://api.exemplo.com.br/api/v1/admin/pedidos/MV-7K2Q/confirmar
+```
+
+## Fazer e restaurar uma cópia do banco
+
+As reservas diretas só existem neste banco. Agende a cópia diária e guarde o arquivo fora do servidor.
+
+```sh
+alias prod="docker compose -f infra/compose.prod.yml --env-file .env"
+prod exec -T db pg_dump -U reservas reservas | gzip > reservas-$(date +%F).sql.gz
+```
+
+Para restaurar, pare a API e recrie o banco. **Este passo apaga as reservas atuais.**
+
+```sh
+prod stop api
+prod exec -T db dropdb -U reservas --force reservas
+prod exec -T db createdb -U reservas reservas
+gunzip -c reservas-2027-01-10.sql.gz | prod exec -T db psql -U reservas -d reservas -q -v ON_ERROR_STOP=1
+prod start api
+```
+
+## Atualizar ou voltar uma versão
+
+Atualize com `git pull` e repita o passo 3. Para voltar, use `git checkout <commit anterior>` e repita o passo 3. O banco fica em um volume e não muda com a troca de versão.

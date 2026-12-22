@@ -1,0 +1,89 @@
+# Decisões do projeto
+
+Cada seção diz o que foi escolhido, por quê e o que comprova a escolha. Os testes citados estão em `tests/`. Alguns números vieram de protótipos que não estão neste repositório, e o texto avisa quando é o caso.
+
+## O banco impede a reserva dupla, e uma trava evita o deadlock
+
+Duas pessoas podem pedir as mesmas noites no mesmo segundo. Conferir antes de inserir não resolve, porque as duas conferem antes de qualquer uma gravar. Por isso a regra mora no PostgreSQL, na restrição de exclusão `diretas_sem_sobreposicao` de [001_esquema.sql](../sql/001_esquema.sql).
+
+A restrição garante o resultado, mas não o tempo. Inserções simultâneas que se sobrepõem esperam umas pelas outras, e o PostgreSQL desfaz o impasse derrubando uma por segundo. Em um protótipo com 50 conexões, 7 de 8 rodadas terminaram em até 158 ms. A outra levou 48 segundos e teve 49 deadlocks.
+
+Antes de gravar, a API pega uma trava por chalé com `pg_advisory_xact_lock`. No mesmo protótipo, as 8 rodadas passaram a terminar em até 310 ms.
+
+O teste `test_50_pedidos_pelas_mesmas_noites_so_um_consegue` faz 20 disputas de 50 pedidos. Sem a trava, ele falhou em 8 de 8 execuções.
+
+## A restrição vale só para as reservas diretas
+
+A primeira versão do esquema proibia sobreposição entre todas as origens. Ela quebrava em um caso comum, quando a anfitriã anota no Google Agenda uma estadia que a API já confirmou. O banco recusava o evento e a sincronização daquela agenda inteira falhava.
+
+Uma reserva do Airbnb ou do Google já aconteceu. Recusar o registro não desfaz a reserva, só esconde o conflito. Por isso as externas entram sempre, mesmo sobrepostas. A API confere a agenda externa quando o hóspede pede e de novo quando a anfitriã confirma.
+
+Sobra uma janela que o iCal não permite fechar. O Airbnb pode vender uma noite entre duas sincronizações, que acontecem a cada 15 minutos. Por isso o pedido só segura as datas, e quem confirma é a anfitriã.
+
+## Um `CHECK` que resulta em `NULL` é aceito
+
+No SQL, `pessoas BETWEEN 1 AND 2` com `pessoas` nulo resulta em `NULL`, e o PostgreSQL aceita a linha. Na primeira versão, uma reserva direta sem número de pessoas e sem preço entrava no banco. Agora cada campo obrigatório tem um `IS NOT NULL` explícito, e `test_esquema.py` tenta gravar cada linha inválida.
+
+## O sinal repete o arredondamento do navegador
+
+O hóspede vê o valor do sinal na página, calculado em JavaScript. A API grava o valor dela. Se os dois diferem em um centavo, a conversa com a anfitriã começa com uma dúvida.
+
+O caminho que parece certo é `Decimal` com `ROUND_HALF_UP`, e ele diverge do navegador. Para um sinal de 50%, o resultado muda em 73.401 dos 3 milhões de totais entre R$ 0,01 e R$ 30.000,00. O primeiro é R$ 0,29, que dá 14 centavos no navegador e 15 no `Decimal`.
+
+`calcular_sinal` repete a conta em ponto flutuante. Fora dela, todo valor é um inteiro em centavos.
+
+`test_paridade_precos.py` executa no Node.js o JavaScript que o site publica e compara o resultado com o da API. A tabela atual só tem reais inteiros, então hoje os dois métodos dão o mesmo sinal. A diferença apareceria na primeira diária com centavos.
+
+## Uma falha na agenda nunca libera datas
+
+- O calendário precisa ter `BEGIN:VCALENDAR` e `END:VCALENDAR`. Um download cortado parece um calendário com menos reservas, e as que faltam seriam canceladas.
+- Quando o download falha, continuam valendo as reservas da última sincronização boa.
+- Quando uma agenda nunca respondeu, as rotas do hóspede devolvem 503. Dizer que tudo está livre seria pior.
+- Quando uma agenda passa uma hora sem sincronizar, `/healthz` devolve 503.
+
+O leitor de iCal segue as regras do `disponibilidade.php` que está no ar. `scripts/comparar_com_php.py` sorteia calendários e entrega os mesmos arquivos ao PHP e à API. Em 900 agendas com 14.845 noites ocupadas, não houve nenhuma diferença.
+
+## Uma pré-reserva vencida some sem tarefa periódica
+
+A pré-reserva vale 30 minutos. As leituras comparam `expira_em` com o relógio, e as datas voltam a ficar livres no segundo seguinte.
+
+A restrição de exclusão não pode usar `now()`. Por isso, quem cria um pedido antes marca como `expirada` as pré-reservas vencidas daquele chalé, na mesma transação. Uma versão anterior tinha uma varredura por minuto. Ela saiu porque removê-la não mudava nada que alguém pudesse perceber.
+
+## Depois de um reinício do banco, todas as conexões são trocadas
+
+O pool testa cada conexão antes de entregá-la. Se ela morreu, ele espera 1 segundo para testar a próxima, depois 2, e assim por diante. Com várias conexões mortas, a primeira visita depois de um reinício esgotava o prazo de 3 segundos e recebia 503.
+
+Agora a primeira conexão morta faz a API trocar todas de uma vez, com `pool.drain()`. A visita espera cerca de 1 segundo e recebe a resposta.
+
+## Rotas assíncronas, em um processo só
+
+O FastAPI manda as rotas síncronas para outra thread. A consulta ao banco leva tão pouco que a troca de thread custava mais que ela. Em um protótipo com 30 clientes, as rotas síncronas atenderam de 412 a 516 requisições por segundo e as assíncronas, de 1.140 a 1.245.
+
+O limite de pedidos por visitante vive na memória. Com dois processos, cada um teria a sua contagem. Para usar mais de um, leve o contador para o PostgreSQL antes.
+
+## Os segredos não chegam ao log
+
+O link de uma agenda do Airbnb é secreto, porque quem o tem lê todas as reservas. O link que a API exporta também leva um token.
+
+- O erro do httpx traz o endereço completo. A API guarda só o nome do erro ou o status HTTP.
+- O httpx registra cada endereço em `INFO`, então o log dele fica em `WARNING`.
+- O log de acesso do uvicorn fica desligado.
+- O Caddy registra o endereço quando a API não responde. Um filtro no [Caddyfile](../infra/Caddyfile) corta o token.
+- Um token que não foi configurado não abre nada.
+
+## Só o site da pousada chama a API pelo navegador
+
+O PHP atual responde no mesmo endereço do site. A API vai ficar em um subdomínio, e para o navegador isso é outra origem. Sem uma liberação explícita, ele bloquearia a chamada da página `/reservar/`.
+
+`ORIGENS_PERMITIDAS` lista os endereços liberados. A página publicada do site foi testada em um navegador contra a API. Ela marcou as mesmas noites nos três chalés, e a chamada de uma origem fora da lista foi bloqueada.
+
+## Nenhum dado pessoal entra
+
+`POST /api/v1/pedidos` aceita só o chalé, as datas e o número de pessoas. Um campo a mais, como nome ou telefone, recebe 422. Dos calendários externos, que trazem nomes e finais de telefone, a API guarda só o identificador e as datas. A conversa com o hóspede continua no WhatsApp.
+
+## O que ficou de fora
+
+- **Eventos recorrentes.** A API não expande `RRULE` nem `DURATION` do iCal, assim como o PHP atual. Uma reserva recorrente no Google conta só na primeira data.
+- **Tela da anfitriã.** Ela confirma ou cancela pelo código que chega no WhatsApp. Não há listagem de pedidos.
+- **Preços no banco.** A tabela é uma cópia da que o site publica. Quando ela mudar lá, rode `scripts/extrair_do_site.py`.
+- **Ferramenta de migração.** O esquema é um arquivo só, aplicado quando a API inicia. A primeira mudança depois de publicar pede um `002_*.sql` ou uma ferramenta como o Alembic.

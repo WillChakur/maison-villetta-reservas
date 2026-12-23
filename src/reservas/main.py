@@ -32,6 +32,7 @@ from reservas.sincronizacao import criar_cliente, sincronizar_tudo
 
 SEGUNDOS_ENTRE_SINCRONIZACOES = 15 * 60
 PEDIDOS_POR_VISITANTE = 10
+SENHAS_POR_VISITANTE = 5
 JANELA_DO_LIMITE = 15 * 60
 
 CABECALHOS = {
@@ -78,7 +79,8 @@ def criar_app(
                 config=config,
                 repositorio=repositorio,
                 tabela=carregar_tabela(TABELA_DE_PRECOS),
-                limite=LimitePorVisitante(PEDIDOS_POR_VISITANTE, JANELA_DO_LIMITE),
+                limite_de_pedidos=LimitePorVisitante(PEDIDOS_POR_VISITANTE, JANELA_DO_LIMITE),
+                limite_de_senhas=LimitePorVisitante(SENHAS_POR_VISITANTE, JANELA_DO_LIMITE),
                 relogio=relogio,
             )
             sincronizacao = asyncio.create_task(
@@ -144,7 +146,9 @@ def _tratar_erros(app: FastAPI) -> None:
 
     @app.exception_handler(PedidoCancelado)
     async def pedido_cancelado(_: Request, __: PedidoCancelado) -> JSONResponse:
-        return responder(409, "pedido_cancelado", "Este pedido foi cancelado. Crie outro.")
+        return responder(
+            409, "pedido_cancelado", "Este pedido foi cancelado. O hóspede precisa fazer outro."
+        )
 
     @app.exception_handler(PedidoNaoEncontrado)
     async def pedido_nao_encontrado(_: Request, __: PedidoNaoEncontrado) -> JSONResponse:

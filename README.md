@@ -2,9 +2,9 @@
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-API em Python que mostra as datas livres, calcula o preço e segura as reservas diretas de três chalés, em sincronia com o Airbnb e o Google Agenda.
+Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido e bloqueia datas em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb e o Google Agenda.
 
-![Rotas da API na documentação interativa](docs/imagens/rotas.png)
+<img src="docs/imagens/hospede.png" alt="Tela do hóspede no celular, com o calendário e o preço" width="300"> <img src="docs/imagens/painel.png" alt="Painel da anfitriã no celular, com um pedido no prazo e outro vencido" width="300">
 
 ## O problema
 
@@ -13,14 +13,14 @@ O site da [Maison & Villetta](https://maisonvilleta.com.br) mostra as datas livr
 - Duas pessoas podem pedir as mesmas noites, porque o pedido não segura as datas.
 - O preço só existe no navegador, e o servidor não sabe o que o hóspede viu.
 
-Esta API guarda as reservas no PostgreSQL, calcula o preço no servidor e segura as datas por 30 minutos depois do pedido. Ela também exporta as reservas diretas em um calendário que o Airbnb importa.
+Este sistema guarda as reservas no PostgreSQL, calcula o preço no servidor e segura as datas por 30 minutos depois do pedido. Ele também exporta as reservas diretas e os bloqueios em um calendário que o Airbnb importa.
 
 ## Como funciona
 
 ```mermaid
 flowchart LR
-    hospede[Hóspede no site] -- consulta, cota e pede --> api[API em FastAPI]
-    anfitria[Anfitriã] -- confirma ou cancela --> api
+    hospede[Tela do hóspede] -- consulta, cota e pede --> api[API em FastAPI]
+    anfitria[Painel da anfitriã] -- confirma, cancela e bloqueia --> api
     agendas[Airbnb e Google Agenda] -- iCal a cada 15 min --> api
     api <--> banco[(PostgreSQL 18)]
     api -- iCal das reservas diretas --> airbnb[Airbnb]
@@ -28,19 +28,20 @@ flowchart LR
 
 1. O hóspede escolhe as datas. A API calcula o preço e diz se as noites estão livres.
 2. O pedido segura as datas por 30 minutos e devolve um link do WhatsApp com um código, como `MV-7K2Q`.
-3. A anfitriã recebe o sinal e confirma pelo código. Sem confirmação, as datas voltam a ficar livres.
+3. A anfitriã recebe o sinal e confirma o pedido no painel. Sem confirmação, as datas voltam a ficar livres.
 4. O Airbnb importa o calendário da API e bloqueia as noites confirmadas.
 
 ## Resultados medidos
 
 | O que foi testado | Resultado |
 | --- | --- |
-| 50 pedidos simultâneos pelas mesmas noites | 1 aceito e 49 recusados em todas as 10 disputas, em até 383 ms |
+| 50 pedidos simultâneos pelas mesmas noites | 1 aceito e 49 recusados em todas as 10 disputas, em até 409 ms |
 | Noites ocupadas, comparadas com o PHP que está em produção | Nenhuma diferença em 900 agendas sorteadas |
 | Preços, comparados com o JavaScript do site | Nenhuma diferença em 9.966 cotações |
-| Sincronizar 3 agendas com 200 reservas cada | 47 ms, sem contar a rede |
-| Consultar a disponibilidade, uma visita por vez | 2,8 ms na mediana |
-| Consultar a disponibilidade, 30 conexões sem pausa | 555 respostas por segundo, nenhum erro |
+| Sincronizar 3 agendas com 200 reservas cada | 61 ms, sem contar a rede |
+| JavaScript que a tela do hóspede baixa, comprimido | 80 kB |
+| Consultar a disponibilidade, uma visita por vez | 3,0 ms na mediana |
+| Consultar a disponibilidade, 30 conexões sem pausa | 550 respostas por segundo, nenhum erro |
 
 [As medições](docs/medicoes.md) trazem a máquina, os comandos para repetir e as metas que não foram atingidas.
 
@@ -52,7 +53,17 @@ Você só precisa do Docker.
 docker compose up -d --build --wait
 ```
 
-Abra <http://localhost:8000/docs>. O ambiente local usa agendas inventadas e não precisa de `.env`. Se a porta 8000 ou a 5432 estiver ocupada, defina `PORTA_DA_API` ou `PORTA_DO_BANCO` com outro número.
+- A tela do hóspede fica em <http://localhost:8080>.
+- O painel da anfitriã fica em <http://localhost:8080/painel/>. A senha local é `senha-local-da-anfitria`.
+- A documentação da API fica em <http://localhost:8000/docs>.
+
+O ambiente local usa agendas inventadas e não precisa de `.env`. Se uma porta estiver ocupada, defina `PORTA_DAS_TELAS`, `PORTA_DA_API` ou `PORTA_DO_BANCO` com outro número.
+
+Para ver a demonstração, com seis pedidos prontos e a senha do painel na própria tela, suba a outra instalação. Ela abre em <http://localhost>:
+
+```sh
+docker compose -f infra/compose.demo.yml up -d --build --wait
+```
 
 Para percorrer uma reserva inteira, da cotação ao cancelamento:
 
@@ -67,12 +78,18 @@ docker compose run --rm testes ruff check .
 docker compose run --rm testes ruff format --check .
 docker compose run --rm testes mypy
 docker compose run --rm testes
+docker compose run --rm testes-das-telas npm run verificar
+docker compose run --rm testes-das-telas
+docker compose -f infra/compose.demo.yml run --rm testes-das-telas
 ```
 
-Para encerrar e apagar o banco local:
+Os dois últimos comandos abrem as telas em um Chromium e fazem pedidos de verdade, um no ambiente local e outro na demonstração. A API aceita 10 pedidos e 5 senhas por visitante a cada 15 minutos. Para repetir antes disso, zere a contagem com `docker compose restart api`.
+
+Para encerrar e apagar os dois bancos, o que também resolve um erro de esquema depois de atualizar o projeto:
 
 ```sh
 docker compose down -v
+docker compose -f infra/compose.demo.yml down -v
 ```
 
 ## Rotas
@@ -82,17 +99,25 @@ docker compose down -v
 | `GET /api/v1/disponibilidade` | Site | Lista as noites ocupadas dos próximos 12 meses |
 | `GET /api/v1/cotacao` | Site | Calcula o total e o sinal, e diz se as datas estão livres |
 | `POST /api/v1/pedidos` | Site | Segura as datas e devolve o link do WhatsApp |
+| `POST /api/v1/admin/sessao` | Anfitriã | Entra com a senha e recebe um cookie que vale 12 horas |
+| `DELETE /api/v1/admin/sessao` | Anfitriã | Encerra a sessão |
+| `GET /api/v1/admin/pedidos` | Anfitriã | Lista os pedidos, as reservas diretas e os bloqueios que ainda valem |
 | `POST /api/v1/admin/pedidos/{codigo}/confirmar` | Anfitriã | Confirma o pedido depois do sinal |
-| `POST /api/v1/admin/pedidos/{codigo}/cancelar` | Anfitriã | Cancela o pedido e libera as datas |
-| `GET /calendarios/{chale}/{token}.ics` | Airbnb | Exporta as reservas diretas confirmadas |
+| `POST /api/v1/admin/pedidos/{codigo}/cancelar` | Anfitriã | Cancela o pedido ou o bloqueio e libera as datas |
+| `POST /api/v1/admin/bloqueios` | Anfitriã | Fecha datas sem hóspede |
+| `GET /calendarios/{chale}/{token}.ics` | Airbnb | Exporta as reservas diretas confirmadas e os bloqueios |
 | `GET /healthz` | Monitoramento | Mostra a situação do banco e de cada agenda |
 
 ## Decisões principais
 
-- **Duas reservas diretas nunca dividem uma noite.** Quem garante é uma restrição de exclusão do PostgreSQL, não uma conferência no código. Uma trava por chalé evita os deadlocks que ela causa sob disputa.
+- **Duas reservas diretas nunca dividem uma noite, e um bloqueio também não.** Quem garante é uma restrição de exclusão do PostgreSQL, não uma conferência no código. Uma trava por chalé evita os deadlocks que ela causa sob disputa.
 - **As reservas externas podem se sobrepor.** Elas já aconteceram fora daqui. Recusar uma delas só esconderia o conflito.
 - **O preço é igual ao do site, até no arredondamento.** Um teste executa o JavaScript publicado e compara centavo por centavo.
 - **Uma falha na agenda nunca libera datas.** A API mantém a última versão boa e avisa em `/healthz`.
+- **Os tipos das telas saem da API.** Se um campo mudar no Python, a compilação das telas falha.
+- **A sessão da anfitriã fica em um cookie que o JavaScript não lê.** O servidor guarda só o resultado do `scrypt` da senha.
+- **Repetir uma confirmação é seguro.** Dois toques, uma conexão que caiu ou um segundo aparelho chegam ao mesmo resultado.
+- **A demonstração é outra instalação.** Ela tem banco e senha próprios, não lê o `.env` da pousada e recomeça toda madrugada.
 - **Nenhum dado pessoal entra no banco.** Nomes e telefones ficam no WhatsApp e nas agendas de origem.
 
 [O registro de decisões](docs/decisoes.md) explica cada uma, com o experimento que a sustenta e o que ficou de fora.
@@ -106,17 +131,20 @@ src/reservas/
   repositorio.py    todo o acesso ao PostgreSQL
   sincronizacao.py  busca as agendas externas
   main.py           monta a aplicação
+telas/
+  src/              tela do hóspede e painel, em React e TypeScript
+  testes/           testes em um navegador de verdade
 sql/                esquema do banco
 dados/precos.json   tabela de preços copiada do site
-scripts/            roteiro, medições e comparações com o site
+scripts/            roteiro, medições, comparações com o site e dados de exemplo
 tests/              testes contra um PostgreSQL de verdade
-infra/              Caddy e Compose de produção
+infra/              Caddy e Compose da pousada e da demonstração
 docs/               decisões, medições e publicação
 ```
 
 ## Situação do projeto
 
-A API está pronta para publicar e ainda não está em produção. O site continua com o PHP. Faltam o servidor com o domínio, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os três passos.
+A API, a tela do hóspede, o painel e a demonstração estão prontos para publicar e ainda não estão no ar. O site continua com o PHP. Para a pousada usar o sistema, faltam o servidor com o domínio, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os passos.
 
 ## Uso de IA
 

@@ -46,14 +46,21 @@ class Erro(_Modelo):
     mensagem: str
 
 
-class Disponibilidade(_Modelo):
+class AgendaLigada(_Modelo):
     chale: Chale
-    agenda: Annotated[bool, Field(description="false quando o chalé não tem agenda ligada")]
-    atualizado_em: datetime | None = None
+    agenda: Literal[True]
+    atualizado_em: datetime
     ocupado: Annotated[
-        list[tuple[date, date]] | None,
+        list[tuple[date, date]],
         Field(description="Pares [primeira noite, dia da saída]. O dia da saída fica livre."),
-    ] = None
+    ]
+
+
+class AgendaDesligada(_Modelo):
+    """O chalé não tem agenda ligada, então a API não sabe quais noites estão livres."""
+
+    chale: Chale
+    agenda: Literal[False]
 
 
 class LinhaDaCotacao(_Modelo):
@@ -95,15 +102,31 @@ class PedidoCriado(_Modelo):
     whatsapp_base_url: str
 
 
+class NovaSessao(_Modelo):
+    senha: str
+
+
+class NovoBloqueio(_Modelo):
+    model_config = ConfigDict(extra="forbid")
+
+    chale: Chale
+    entrada: Dia
+    saida: Dia
+
+
 class PedidoDaAnfitria(_Modelo):
+    """Um pedido, uma reserva direta ou um bloqueio, que não tem pessoas nem valores."""
+
     codigo: str
+    origem: Origem
     estado: Estado
     chale: Chale
     entrada: date
     saida: date
-    pessoas: int
-    total: Reais
+    pessoas: int | None
+    total: Reais | None
     sinal: Reais | None
+    criado_em: datetime
     expira_em: datetime | None
 
 

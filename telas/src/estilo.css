@@ -1,0 +1,635 @@
+@import "@fontsource-variable/baskervville/wght.css";
+@import "@fontsource-variable/dm-sans/wght.css";
+
+:root {
+  --marfim: #f6f1e7;
+  --papel: #fffdf8;
+  --ocupado: #e6dbc7;
+  --linha: #e2d7c3;
+  --verde: #294638;
+  --verde-escuro: #1f362b;
+  --verde-claro: #dce5da;
+  --terracota: #9b5236;
+  --terracota-clara: #f8e7dc;
+  --texto: #2f2c27;
+  --suave: #5f5a50;
+  --apagado: #857e70;
+
+  --titulo: "Baskervville Variable", Georgia, serif;
+  --corpo: "DM Sans Variable", system-ui, sans-serif;
+  --raio: 2px;
+  --toque: 2.75rem;
+}
+
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  color-scheme: light;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
+}
+
+@media (prefers-reduced-motion: no-preference) {
+  html {
+    scroll-behavior: smooth;
+  }
+}
+
+body {
+  margin: 0;
+  background: var(--marfim);
+  color: var(--texto);
+  font: 1rem / 1.55 var(--corpo);
+}
+
+h1,
+h2,
+legend {
+  color: var(--verde);
+  font-family: var(--titulo);
+  font-weight: 400;
+  line-height: 1.15;
+  text-wrap: balance;
+}
+
+h1 {
+  margin: 0 0 0.75rem;
+  font-size: clamp(2rem, 1.5rem + 2vw, 3rem);
+}
+
+h2,
+.chales legend {
+  margin: 0 0 0.75rem;
+  padding: 0;
+  font-size: 1.5rem;
+}
+
+p {
+  margin: 0 0 1rem;
+}
+
+button,
+input {
+  font: inherit;
+  color: inherit;
+}
+
+button {
+  cursor: pointer;
+}
+
+[aria-disabled="true"] {
+  cursor: default;
+}
+
+:focus-visible {
+  outline: 2px solid var(--terracota);
+  outline-offset: 2px;
+}
+
+svg {
+  display: block;
+  width: 100%;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.so-leitor {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  overflow: hidden;
+  clip-path: inset(50%);
+  white-space: nowrap;
+}
+
+.suave {
+  color: var(--suave);
+}
+
+.dica {
+  margin: 0.5rem 0 0;
+  color: var(--suave);
+  font-size: 0.875rem;
+}
+
+.topo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 1rem;
+  border-bottom: 1px solid var(--linha);
+}
+
+.topo p {
+  margin: 0;
+  color: var(--suave);
+  font-size: 0.875rem;
+}
+
+.topo .marca {
+  color: var(--verde);
+  font: 1.375rem / 1.2 var(--titulo);
+}
+
+.demonstracao {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: space-between;
+  gap: 0 1.5rem;
+  padding: 0.75rem 1rem;
+  background: var(--terracota-clara);
+}
+
+.demonstracao p {
+  margin: 0;
+}
+
+.demonstracao a {
+  color: var(--verde);
+  font-weight: 600;
+}
+
+main {
+  max-width: 72rem;
+  margin: 0 auto;
+  padding: 2rem 1rem 4rem;
+}
+
+.abertura {
+  max-width: 38rem;
+  margin-bottom: 2rem;
+  color: var(--suave);
+  font-size: 1.0625rem;
+}
+
+.colunas {
+  display: grid;
+  gap: 2.5rem;
+}
+
+.cartao {
+  align-self: start;
+  padding: 1.25rem;
+  scroll-margin: 1rem;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--papel);
+}
+
+.cartao > :last-child {
+  margin-bottom: 0;
+}
+
+fieldset {
+  min-width: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+
+/* Chalés */
+
+.chales {
+  display: grid;
+  gap: 0.5rem;
+  margin-bottom: 2.5rem;
+}
+
+.chale {
+  position: relative;
+  display: grid;
+  grid-template-columns: 2rem 1fr;
+  column-gap: 0.875rem;
+  align-items: center;
+  padding: 0.75rem 1rem;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--papel);
+  cursor: pointer;
+}
+
+.chale:hover {
+  border-color: var(--verde);
+}
+
+.chale:has(:checked) {
+  border-color: var(--verde);
+  background: var(--verde);
+  color: var(--marfim);
+}
+
+.chale input,
+.opcao input {
+  position: absolute;
+  inset: 0;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+
+.chale svg {
+  grid-row: span 2;
+}
+
+.chale strong {
+  font: 1.25rem / 1.2 var(--titulo);
+}
+
+.chale span {
+  font-size: 0.875rem;
+}
+
+/* Calendário */
+
+/* Altura de duas linhas: se o calendário descer entre dois toques, o segundo cai em outro dia. */
+.instrucao {
+  min-height: 3.5rem;
+}
+
+.instrucao p {
+  margin: 0;
+}
+
+.calendario {
+  position: relative;
+  display: grid;
+  gap: 2rem;
+}
+
+.calendario-seta {
+  position: absolute;
+  top: 0;
+  left: 0;
+  width: var(--toque);
+  height: var(--toque);
+  padding: 0.75rem;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--papel);
+  color: var(--verde);
+}
+
+.calendario-seta-direita {
+  right: 0;
+  left: auto;
+}
+
+.calendario-seta[aria-disabled="true"] {
+  opacity: 0.35;
+}
+
+.mes {
+  width: 100%;
+  align-self: start;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.mes caption {
+  color: var(--verde);
+  font: 1.125rem / var(--toque) var(--titulo);
+}
+
+.mes caption::first-letter {
+  text-transform: uppercase;
+}
+
+.mes th {
+  padding: 0.5rem 0;
+  color: var(--suave);
+  font-size: 0.8125rem;
+  font-weight: 500;
+  text-transform: uppercase;
+}
+
+.mes td {
+  padding: 1px 0;
+}
+
+.dia {
+  position: relative;
+  display: block;
+  width: 100%;
+  height: var(--toque);
+  padding: 0;
+  border: 0;
+  border-radius: var(--raio);
+  background: none;
+  font-variant-numeric: tabular-nums;
+}
+
+.dia:focus-visible {
+  z-index: 1;
+}
+
+.dia[data-situacao="fora"] {
+  color: var(--apagado);
+  opacity: 0.6;
+}
+
+.dia[data-situacao="ocupada"],
+.legenda [data-situacao="ocupada"]::before {
+  background: var(--ocupado);
+  color: var(--apagado);
+}
+
+.dia[data-situacao="ocupada"] {
+  border-radius: 0;
+  text-decoration: line-through;
+}
+
+.dia[data-situacao="so-saida"],
+.legenda [data-situacao="so-saida"]::before {
+  background: linear-gradient(135deg, transparent 50%, var(--ocupado) 50%);
+  box-shadow: inset 0 0 0 1px var(--linha);
+}
+
+.dia[data-situacao="livre"]:hover,
+.dia[data-situacao="so-saida"]:hover {
+  box-shadow: inset 0 0 0 1px var(--verde);
+}
+
+.dia[data-papel="meio"] {
+  border-radius: 0;
+  background: var(--verde-claro);
+}
+
+.dia[data-papel="entrada"],
+.dia[data-papel="saida"] {
+  background: var(--verde);
+  color: var(--marfim);
+  font-weight: 600;
+}
+
+.legenda {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.375rem 1.25rem;
+  margin: 1rem 0 0;
+  padding: 0;
+  color: var(--suave);
+  font-size: 0.875rem;
+  list-style: none;
+}
+
+.legenda li {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+}
+
+.legenda li::before {
+  width: 1rem;
+  height: 1rem;
+  border: 1px solid var(--linha);
+  border-radius: var(--raio);
+  background: var(--marfim);
+  content: "";
+}
+
+/* Preço e pedido */
+
+.preco {
+  margin: 0 0 1.5rem;
+}
+
+.preco div {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 1rem;
+  padding: 0.5rem 0;
+}
+
+.preco dt small {
+  display: block;
+  color: var(--suave);
+  font-size: 0.8125rem;
+}
+
+.preco dd {
+  margin: 0;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+}
+
+.preco .preco-total {
+  margin-top: 0.25rem;
+  border-top: 1px solid var(--linha);
+}
+
+/* Os algarismos da fonte dos títulos têm um zero que parece a letra "o". */
+.preco-total dd {
+  color: var(--verde);
+  font: 1.75rem / 1.2 var(--titulo);
+  font-variant-numeric: lining-nums;
+}
+
+.opcoes {
+  display: grid;
+  grid-auto-columns: 1fr;
+  grid-auto-flow: column;
+}
+
+.opcoes legend,
+.campo {
+  margin-bottom: 0.375rem;
+  padding: 0;
+  color: var(--texto);
+  font: 500 0.9375rem / 1.55 var(--corpo);
+}
+
+.opcao {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-height: var(--toque);
+  border: 1px solid var(--linha);
+}
+
+.opcao:has(:checked) {
+  border-color: var(--verde);
+  background: var(--verde-claro);
+}
+
+.campo {
+  display: block;
+  margin: 1.25rem 0 0;
+}
+
+.campo input {
+  display: block;
+  width: 100%;
+  min-height: var(--toque);
+  margin-top: 0.375rem;
+  padding: 0 0.75rem;
+  border: 1px solid var(--apagado);
+  border-radius: var(--raio);
+  background: var(--papel);
+}
+
+.botao {
+  display: grid;
+  place-items: center;
+  width: 100%;
+  min-height: 3rem;
+  margin-top: 1.25rem;
+  padding: 0.5rem 1rem;
+  border: 1px solid var(--verde);
+  border-radius: var(--raio);
+  background: var(--verde);
+  color: var(--marfim);
+  font-weight: 600;
+  text-align: center;
+  text-decoration: none;
+}
+
+.botao:hover {
+  background: var(--verde-escuro);
+}
+
+.botao[aria-disabled="true"] {
+  opacity: 0.6;
+}
+
+.botao-claro {
+  background: none;
+  color: var(--verde);
+}
+
+.botao-claro:hover {
+  background: var(--verde-claro);
+}
+
+.aviso {
+  margin: 0 0 1rem;
+  padding: 0.75rem 1rem;
+  scroll-margin: 1rem;
+  border-left: 3px solid var(--terracota);
+  background: var(--terracota-clara);
+}
+
+.aviso-bom {
+  border-color: var(--verde);
+  background: var(--verde-claro);
+}
+
+form .aviso {
+  margin: 1.25rem 0 0;
+}
+
+.fora-do-ar {
+  scroll-margin: 1rem;
+}
+
+.mensagem blockquote {
+  margin: 1.25rem 0 0;
+  padding: 0.875rem 1rem;
+  border-radius: var(--raio) 0.875rem 0.875rem;
+  background: var(--verde-claro);
+  overflow-wrap: anywhere;
+}
+
+.pedido-feito {
+  max-width: 36rem;
+  margin: 0 auto;
+}
+
+.pedido-feito h2 {
+  margin-top: 2.5rem;
+}
+
+.prazo {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 0.25rem 1rem;
+  padding: 0.75rem 1rem;
+  background: var(--verde);
+  color: var(--marfim);
+  font: 1.5rem / 1.3 var(--titulo);
+  font-variant-numeric: lining-nums;
+}
+
+.prazo span {
+  font: 500 1rem / 1.3 var(--corpo);
+  font-variant-numeric: tabular-nums;
+}
+
+.codigo {
+  font-size: 1.25rem;
+  font-weight: 600;
+  letter-spacing: 0.06em;
+}
+
+@media (min-width: 40rem) {
+  .chales {
+    grid-template-columns: repeat(3, 1fr);
+  }
+
+  .chale {
+    grid-template-columns: 1fr;
+    align-content: start;
+    padding: 1rem;
+  }
+
+  .chale svg {
+    width: 1.75rem;
+    margin-bottom: 0.75rem;
+  }
+}
+
+@media (min-width: 48rem) {
+  .demonstracao,
+  .topo,
+  main {
+    padding-inline: 2rem;
+  }
+
+  main {
+    padding-top: 3rem;
+  }
+
+  .calendario {
+    grid-template-columns: 1fr 1fr;
+  }
+
+  .instrucao {
+    min-height: 2.75rem;
+  }
+}
+
+@media (min-width: 64rem) {
+  .colunas {
+    grid-template-columns: minmax(0, 1fr) 22rem;
+    gap: 3rem;
+  }
+
+  .cartao {
+    position: sticky;
+    top: 1.5rem;
+  }
+}
+
+/* Recebem o foco pelo código, para o leitor de tela. Quem enxerga não precisa do contorno. */
+h1:focus,
+.aviso:focus {
+  outline: none;
+}
+
+.chale:has(:focus-visible),
+.opcao:has(:focus-visible) {
+  outline: 2px solid var(--terracota);
+  outline-offset: 2px;
+}

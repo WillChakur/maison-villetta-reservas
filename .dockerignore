@@ -8,5 +8,11 @@
 .pytest_cache
 .ruff_cache
 docs
-infra
+infra/*
+!infra/Caddyfile
 *.md
+telas/node_modules
+telas/dist
+telas/contrato.json
+telas/src/contrato.d.ts
+telas/test-results

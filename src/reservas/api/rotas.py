@@ -1,18 +1,22 @@
+import asyncio
 import hmac
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyCookie
 from psycopg import OperationalError
 
 from reservas.api.esquemas import (
+    AgendaDesligada,
+    AgendaLigada,
     CotacaoDaEstadia,
     Dia,
-    Disponibilidade,
     Erro,
     LinhaDaCotacao,
+    NovaSessao,
+    NovoBloqueio,
     NovoPedido,
     PedidoCriado,
     PedidoDaAnfitria,
@@ -23,12 +27,20 @@ from reservas.config import Config
 from reservas.dominio.chales import Chale
 from reservas.dominio.datas import DIAS_DE_AGENDA, Estadia, Relogio
 from reservas.dominio.ical import gerar_calendario
-from reservas.dominio.pedidos import Pedido, link_do_whatsapp, validar_estadia
+from reservas.dominio.pedidos import (
+    Pedido,
+    link_do_whatsapp,
+    validar_estadia,
+    validar_periodo,
+)
 from reservas.dominio.precos import Cotacao, TabelaDePrecos, calcular_estadia
 from reservas.limites import LimitePorVisitante
 from reservas.repositorio import Repositorio
+from reservas.sessao import DURACAO, abrir_sessao, senha_confere, sessao_vale
 
 ATRASO_TOLERADO = timedelta(hours=1)
+ROTAS_DA_ANFITRIA = "/api/v1/admin"
+COOKIE = "sessao"
 
 
 class ErroDaApi(Exception):
@@ -47,7 +59,8 @@ class Servicos:
     config: Config
     repositorio: Repositorio
     tabela: TabelaDePrecos
-    limite: LimitePorVisitante
+    limite_de_pedidos: LimitePorVisitante
+    limite_de_senhas: LimitePorVisitante
     relogio: Relogio
 
 
@@ -60,9 +73,9 @@ async def _servicos(request: Request) -> Servicos:
 ServicosDaApi = Annotated[Servicos, Depends(_servicos)]
 
 
-async def _limitar_pedidos(request: Request, servicos: ServicosDaApi) -> None:
+def _limitar(request: Request, limite: LimitePorVisitante) -> None:
     ip = request.client.host if request.client else ""
-    if espera := servicos.limite.segundos_de_espera(ip):
+    if espera := limite.segundos_de_espera(ip):
         raise ErroDaApi(
             429,
             "muitas_tentativas",
@@ -71,18 +84,23 @@ async def _limitar_pedidos(request: Request, servicos: ServicosDaApi) -> None:
         )
 
 
+async def _limitar_pedidos(request: Request, servicos: ServicosDaApi) -> None:
+    _limitar(request, servicos.limite_de_pedidos)
+
+
+async def _limitar_senhas(request: Request, servicos: ServicosDaApi) -> None:
+    _limitar(request, servicos.limite_de_senhas)
+
+
 async def _exigir_anfitria(
     servicos: ServicosDaApi,
-    credencial: Annotated[
-        HTTPAuthorizationCredentials | None,
-        Depends(HTTPBearer(auto_error=False, description="O ADMIN_TOKEN do servidor.")),
+    sessao: Annotated[
+        str | None,
+        Depends(APIKeyCookie(name=COOKIE, auto_error=False, description="Vem do login.")),
     ],
 ) -> None:
-    recebido = credencial.credentials if credencial else ""
-    if not _tokens_iguais(recebido, servicos.config.token_admin):
-        raise ErroDaApi(
-            401, "nao_autorizado", "Token ausente ou inválido.", {"WWW-Authenticate": "Bearer"}
-        )
+    if not sessao_vale(sessao or "", servicos.config.resumo_da_senha, servicos.relogio()):
+        raise ErroDaApi(401, "sem_sessao", "Entre com a senha para continuar.")
 
 
 def _tokens_iguais(recebido: str, esperado: str) -> bool:
@@ -93,7 +111,7 @@ def _tokens_iguais(recebido: str, esperado: str) -> bool:
 def _erros(*status: int) -> dict[int | str, dict[str, Any]]:
     descricoes = {
         400: "Chalé desconhecido",
-        401: "Token ausente ou inválido",
+        401: "Senha errada, ou sessão ausente ou vencida",
         404: "Não encontrado",
         409: "As datas estão ocupadas ou o pedido foi cancelado",
         422: "Datas ou campos inválidos",
@@ -105,10 +123,10 @@ def _erros(*status: int) -> dict[int | str, dict[str, Any]]:
 
 publicas = APIRouter()
 da_anfitria = APIRouter(
-    prefix="/api/v1/admin/pedidos",
+    prefix=ROTAS_DA_ANFITRIA,
     tags=["Anfitriã"],
     dependencies=[Depends(_exigir_anfitria)],
-    responses=_erros(401, 404, 409, 503),
+    responses=_erros(401, 503),
 )
 
 
@@ -116,10 +134,9 @@ da_anfitria = APIRouter(
     "/api/v1/disponibilidade",
     tags=["Hóspede"],
     summary="Noites ocupadas dos próximos 12 meses",
-    response_model_exclude_none=True,
     responses=_erros(400, 503),
 )
-async def disponibilidade(chale: Chale, servicos: ServicosDaApi) -> Disponibilidade:
+async def disponibilidade(chale: Chale, servicos: ServicosDaApi) -> AgendaLigada | AgendaDesligada:
     """Junta as reservas do Airbnb, do Google e as diretas, e devolve só as datas."""
     sincronizacoes = await _exigir_agendas(servicos, chale)
     agora = servicos.relogio()
@@ -128,8 +145,8 @@ async def disponibilidade(chale: Chale, servicos: ServicosDaApi) -> Disponibilid
         chale, hoje, hoje + timedelta(days=DIAS_DE_AGENDA)
     )
     if not sincronizacoes and not ocupado:
-        return Disponibilidade(chale=chale, agenda=False)
-    return Disponibilidade(
+        return AgendaDesligada(chale=chale, agenda=False)
+    return AgendaLigada(
         chale=chale, agenda=True, atualizado_em=min(sincronizacoes, default=agora), ocupado=ocupado
     )
 
@@ -175,13 +192,78 @@ async def criar_pedido(novo: NovoPedido, servicos: ServicosDaApi) -> PedidoCriad
     )
 
 
-@da_anfitria.post("/{codigo}/confirmar", summary="Confirma o pedido depois do sinal")
+@publicas.post(
+    f"{ROTAS_DA_ANFITRIA}/sessao",
+    tags=["Anfitriã"],
+    summary="Entra com a senha",
+    status_code=204,
+    dependencies=[Depends(_limitar_senhas)],
+    responses=_erros(401, 422, 429),
+)
+async def entrar(nova: NovaSessao, resposta: Response, servicos: ServicosDaApi) -> None:
+    """Devolve um cookie que vale por 12 horas e que o JavaScript da página não consegue ler."""
+    resumo = servicos.config.resumo_da_senha
+    # O scrypt é lento de propósito. Em outra thread, ele não segura as outras visitas.
+    if not await asyncio.to_thread(senha_confere, nova.senha, resumo):
+        raise ErroDaApi(401, "senha_errada", "Senha errada.")
+    resposta.set_cookie(
+        COOKIE,
+        abrir_sessao(resumo, servicos.relogio()),
+        max_age=int(DURACAO.total_seconds()),
+        path=ROTAS_DA_ANFITRIA,
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )
+
+
+@publicas.delete(
+    f"{ROTAS_DA_ANFITRIA}/sessao", tags=["Anfitriã"], summary="Encerra a sessão", status_code=204
+)
+async def sair(resposta: Response) -> None:
+    """Apaga o cookie do navegador. Pode repetir sem efeito."""
+    resposta.delete_cookie(
+        COOKIE, path=ROTAS_DA_ANFITRIA, secure=True, httponly=True, samesite="strict"
+    )
+
+
+@da_anfitria.get("/pedidos", summary="Pedidos, reservas diretas e bloqueios que ainda valem")
+async def listar_pedidos(servicos: ServicosDaApi) -> list[PedidoDaAnfitria]:
+    """Ficam de fora os cancelados e as estadias que já terminaram.
+
+    Um pedido que passou dos 30 minutos aparece como expirado e ainda pode ser confirmado. Sem
+    confirmação, ele sai da lista em uma semana.
+    """
+    return [_montar_pedido(pedido) for pedido in await servicos.repositorio.listar()]
+
+
+@da_anfitria.post(
+    "/bloqueios",
+    summary="Fecha datas sem hóspede",
+    status_code=201,
+    responses=_erros(400, 409, 422),
+)
+async def bloquear(novo: NovoBloqueio, servicos: ServicosDaApi) -> PedidoDaAnfitria:
+    """Não exige estadia mínima. Para liberar as datas, cancele o bloqueio pelo código."""
+    periodo = validar_periodo(novo.entrada, novo.saida, servicos.relogio().date())
+    return _montar_pedido(await servicos.repositorio.bloquear(novo.chale, periodo))
+
+
+@da_anfitria.post(
+    "/pedidos/{codigo}/confirmar",
+    summary="Confirma o pedido depois do sinal",
+    responses=_erros(404, 409),
+)
 async def confirmar(codigo: str, servicos: ServicosDaApi) -> PedidoDaAnfitria:
     """Pode repetir sem efeito. Um pedido expirado volta a valer se as datas continuam livres."""
     return _montar_pedido(await servicos.repositorio.confirmar(codigo))
 
 
-@da_anfitria.post("/{codigo}/cancelar", summary="Cancela o pedido e libera as datas")
+@da_anfitria.post(
+    "/pedidos/{codigo}/cancelar",
+    summary="Cancela o pedido ou o bloqueio e libera as datas",
+    responses=_erros(404),
+)
 async def cancelar(codigo: str, servicos: ServicosDaApi) -> PedidoDaAnfitria:
     """Pode repetir sem efeito. Um pedido cancelado não volta."""
     return _montar_pedido(await servicos.repositorio.cancelar(codigo))
@@ -190,12 +272,12 @@ async def cancelar(codigo: str, servicos: ServicosDaApi) -> PedidoDaAnfitria:
 @publicas.get(
     "/calendarios/{chale}/{token}.ics",
     tags=["Airbnb"],
-    summary="Reservas diretas confirmadas, em iCal",
+    summary="Reservas diretas confirmadas e bloqueios, em iCal",
     response_class=Response,
     responses={200: {"content": {"text/calendar": {}}}, **_erros(404, 503)},
 )
 async def calendario(chale: str, token: str, servicos: ServicosDaApi) -> Response:
-    """O Airbnb importa este link para bloquear as datas das reservas diretas."""
+    """O Airbnb importa este link para fechar as mesmas datas."""
     if not _tokens_iguais(token, servicos.config.tokens_ics.get(chale, "")):
         raise ErroDaApi(404, "nao_encontrado", "Calendário não encontrado.")
     reservas = await servicos.repositorio.reservas_para_exportar(Chale(chale))
@@ -277,6 +359,7 @@ def _montar_cotacao(
 def _montar_pedido(pedido: Pedido) -> PedidoDaAnfitria:
     return PedidoDaAnfitria(
         codigo=pedido.codigo,
+        origem=pedido.origem,
         estado=pedido.estado,
         chale=pedido.chale,
         entrada=pedido.estadia.entrada,
@@ -284,5 +367,6 @@ def _montar_pedido(pedido: Pedido) -> PedidoDaAnfitria:
         pessoas=pedido.pessoas,
         total=pedido.total,
         sinal=pedido.sinal,
+        criado_em=pedido.criado_em,
         expira_em=pedido.expira_em,
     )

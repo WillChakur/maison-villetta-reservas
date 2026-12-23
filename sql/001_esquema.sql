@@ -11,7 +11,7 @@ $$;
 
 DO $$
 BEGIN
-    CREATE TYPE origem_ocupacao AS ENUM ('airbnb', 'google', 'direta');
+    CREATE TYPE origem_ocupacao AS ENUM ('airbnb', 'google', 'direta', 'bloqueio');
 EXCEPTION WHEN duplicate_object THEN NULL;
 END
 $$;
@@ -50,6 +50,13 @@ CREATE TABLE IF NOT EXISTS ocupacoes (
                 AND codigo_pedido IS NOT NULL
                 AND pessoas IS NOT NULL AND pessoas BETWEEN 1 AND 2
                 AND total_centavos IS NOT NULL AND total_centavos > 0
+            WHEN 'bloqueio' THEN
+                uid_externo IS NULL
+                AND codigo_pedido IS NOT NULL
+                AND pessoas IS NULL
+                AND total_centavos IS NULL
+                AND sinal_centavos IS NULL
+                AND estado IN ('confirmada', 'cancelada')
             ELSE
                 uid_externo IS NOT NULL
                 AND codigo_pedido IS NULL
@@ -66,17 +73,17 @@ CREATE TABLE IF NOT EXISTS ocupacoes (
 
     CONSTRAINT externo_unico UNIQUE (chale, origem, uid_externo),
 
-    -- Só as reservas diretas, que nascem aqui. As externas já aconteceram no Airbnb ou no Google e
-    -- precisam entrar mesmo quando se sobrepõem: a mesma estadia pode estar nas duas agendas.
+    -- Só o que nasce aqui: reservas diretas e bloqueios. As externas já aconteceram no Airbnb ou no
+    -- Google e precisam entrar mesmo quando se sobrepõem: a mesma estadia pode estar nas duas agendas.
     CONSTRAINT diretas_sem_sobreposicao EXCLUDE USING gist (
         chale WITH =,
         estadia WITH &&
-    ) WHERE (origem = 'direta' AND estado IN ('aguardando_sinal', 'confirmada'))
+    ) WHERE (origem IN ('direta', 'bloqueio') AND estado IN ('aguardando_sinal', 'confirmada'))
 );
 
 CREATE TABLE IF NOT EXISTS fontes_calendario (
     chale chale_id NOT NULL,
-    origem origem_ocupacao NOT NULL CHECK (origem <> 'direta'),
+    origem origem_ocupacao NOT NULL CHECK (origem IN ('airbnb', 'google')),
     ultima_tentativa timestamptz NOT NULL,
     ultima_sincronizacao_ok timestamptz,
     ultimo_erro text,

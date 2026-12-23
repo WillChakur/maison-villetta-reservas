@@ -28,6 +28,7 @@ module-name = "reservas"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+pythonpath = ["scripts"]
 addopts = "-ra --strict-markers"
 
 [tool.ruff]

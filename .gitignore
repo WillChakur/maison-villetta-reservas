@@ -9,3 +9,7 @@ dist/
 .env
 .env.*
 !.env.exemplo
+node_modules/
+telas/contrato.json
+telas/src/contrato.d.ts
+telas/test-results/

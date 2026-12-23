@@ -31,7 +31,7 @@ services:
       FORWARDED_ALLOW_IPS: "*"
       WHATSAPP_NUMERO: ${WHATSAPP_NUMERO:?preencha no .env}
       ORIGENS_PERMITIDAS: ${ORIGENS_PERMITIDAS:?preencha no .env}
-      ADMIN_TOKEN: ${ADMIN_TOKEN:?preencha no .env}
+      ADMIN_SENHA_SCRYPT: ${ADMIN_SENHA_SCRYPT:?preencha no .env}
       ICS_TOKEN_MAISON: ${ICS_TOKEN_MAISON:?preencha no .env}
       ICS_TOKEN_VILLETTA: ${ICS_TOKEN_VILLETTA:?preencha no .env}
       ICS_TOKEN_PIEMONT: ${ICS_TOKEN_PIEMONT:?preencha no .env}
@@ -43,7 +43,11 @@ services:
       ICAL_PIEMONT_GOOGLE: ${ICAL_PIEMONT_GOOGLE}
 
   caddy:
-    image: caddy:2-alpine
+    build:
+      context: ..
+      target: web
+      args:
+        WHATSAPP_NUMERO: ${WHATSAPP_NUMERO}
     restart: unless-stopped
     # Sem esperar a API ficar saudável: uma agenda externa atrasada não pode tirar o site do ar.
     depends_on:
@@ -55,7 +59,6 @@ services:
       - "443:443"
       - "443:443/udp"
     volumes:
-      - ./Caddyfile:/etc/caddy/Caddyfile:ro
       - dados_caddy:/data
 
 volumes:

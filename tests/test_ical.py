@@ -7,7 +7,7 @@ from reservas.dominio.datas import FUSO, Estadia
 from reservas.dominio.ical import (
     CalendarioInvalido,
     EventoExterno,
-    ReservaDireta,
+    EventoProprio,
     gerar_calendario,
     ler_calendario,
 )
@@ -89,7 +89,7 @@ def test_calendario_gerado_segue_a_rfc_e_volta_igual_na_leitura() -> None:
     estadia = Estadia(date(2027, 1, 15), date(2027, 1, 18))
     momento = datetime(2027, 1, 10, 14, 20, tzinfo=FUSO)
 
-    texto = gerar_calendario([ReservaDireta("MV-7K2Q", estadia, momento)])
+    texto = gerar_calendario([EventoProprio("MV-7K2Q", "Reserva direta", estadia, momento)])
 
     assert texto.split("\r\n") == [
         "BEGIN:VCALENDAR",

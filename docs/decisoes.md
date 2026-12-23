@@ -1,6 +1,6 @@
 # Decisões do projeto
 
-Cada seção diz o que foi escolhido, por quê e o que comprova a escolha. Os testes citados estão em `tests/`. Alguns números vieram de protótipos que não estão neste repositório, e o texto avisa quando é o caso.
+Cada seção diz o que foi escolhido, por quê e o que comprova a escolha. Os testes citados estão em `tests/` e em `telas/testes/`. Alguns números vieram de protótipos que não estão neste repositório, e o texto avisa quando é o caso.
 
 ## O banco impede a reserva dupla, e uma trava evita o deadlock
 
@@ -12,17 +12,25 @@ Antes de gravar, a API pega uma trava por chalé com `pg_advisory_xact_lock`. No
 
 O teste `test_50_pedidos_pelas_mesmas_noites_so_um_consegue` faz 20 disputas de 50 pedidos. Sem a trava, ele falhou em 8 de 8 execuções.
 
-## A restrição vale só para as reservas diretas
+## A restrição vale só para o que nasce aqui
 
 A primeira versão do esquema proibia sobreposição entre todas as origens. Ela quebrava em um caso comum, quando a anfitriã anota no Google Agenda uma estadia que a API já confirmou. O banco recusava o evento e a sincronização daquela agenda inteira falhava.
 
 Uma reserva do Airbnb ou do Google já aconteceu. Recusar o registro não desfaz a reserva, só esconde o conflito. Por isso as externas entram sempre, mesmo sobrepostas. A API confere a agenda externa quando o hóspede pede e de novo quando a anfitriã confirma.
+
+Um bloqueio também nasce aqui. Ele é uma linha da mesma tabela, com a origem `bloqueio`, um código e as datas, sem hóspedes nem preço. A mesma restrição recusa um bloqueio em cima de uma reserva e uma reserva em cima de um bloqueio. `test_bloqueios_e_pedidos_no_mesmo_instante_so_um_consegue` disputa as mesmas noites com 25 de cada, e só um passa.
 
 Sobra uma janela que o iCal não permite fechar. O Airbnb pode vender uma noite entre duas sincronizações, que acontecem a cada 15 minutos. Por isso o pedido só segura as datas, e quem confirma é a anfitriã.
 
 ## Um `CHECK` que resulta em `NULL` é aceito
 
 No SQL, `pessoas BETWEEN 1 AND 2` com `pessoas` nulo resulta em `NULL`, e o PostgreSQL aceita a linha. Na primeira versão, uma reserva direta sem número de pessoas e sem preço entrava no banco. Agora cada campo obrigatório tem um `IS NOT NULL` explícito, e `test_esquema.py` tenta gravar cada linha inválida.
+
+## O dia da saída de um hóspede é o dia da entrada de outro
+
+Uma estadia ocupa noites, não dias. Quem sai deixa o chalé até as 10h, e quem chega entra a partir das 14h. Por isso o banco guarda cada estadia como o intervalo `[entrada, saída)`, que inclui a entrada e deixa a saída de fora. Duas estadias que se encostam não se sobrepõem, e nenhuma regra especial precisa dizer isso.
+
+A tela segue o mesmo intervalo. Depois que o hóspede marca a entrada, a primeira noite ocupada à frente continua disponível, só para a saída. Sem isso, ele não conseguiria reservar até a véspera de outra estadia, e a pousada perderia uma noite. `selecao.spec.ts` cobre os dois lados.
 
 ## O sinal repete o arredondamento do navegador
 
@@ -47,7 +55,27 @@ O leitor de iCal segue as regras do `disponibilidade.php` que está no ar. `scri
 
 A pré-reserva vale 30 minutos. As leituras comparam `expira_em` com o relógio, e as datas voltam a ficar livres no segundo seguinte.
 
-A restrição de exclusão não pode usar `now()`. Por isso, quem cria um pedido antes marca como `expirada` as pré-reservas vencidas daquele chalé, na mesma transação. Uma versão anterior tinha uma varredura por minuto. Ela saiu porque removê-la não mudava nada que alguém pudesse perceber.
+A restrição de exclusão não pode usar `now()`. Por isso, toda escrita em um chalé antes marca como `expirada` as pré-reservas vencidas dele, na mesma transação. Uma versão anterior tinha uma varredura por minuto. Ela saiu porque removê-la não mudava nada que alguém pudesse perceber.
+
+A primeira versão só marcava as vencidas ao criar um pedido, e não ao confirmar. Dois pedidos vencidos nas mesmas datas mostraram o defeito: as datas apareciam livres, e a confirmação do primeiro recebia 409 por causa do segundo. `test_pedido_expirado_volta_mesmo_se_outro_tambem_venceu_nas_mesmas_datas` cobre esse caso.
+
+A lista da anfitriã mostra os pedidos vencidos, porque o sinal costuma chegar depois dos 30 minutos. Ela ainda pode confirmar se ninguém pegou as datas. Sem confirmação, o pedido sai da lista em uma semana.
+
+## Repetir a confirmação é seguro
+
+A anfitriã usa o painel no celular. Ela pode tocar duas vezes, perder a conexão antes da resposta ou abrir o painel em outro aparelho. Nos três casos a API recebe a mesma confirmação mais de uma vez.
+
+A rota não inverte um estado, ela leva o pedido até `confirmada`. Quando ele já está lá, a API devolve a mesma reserva e não grava nada. A trava do chalé põe duas confirmações simultâneas em fila, e a segunda encontra o trabalho feito. Cancelar segue a mesma regra. `painel.spec.ts` dá dois toques em **Confirmar** e depois confirma o mesmo pedido em outra aba.
+
+Bloquear datas não tem essa propriedade, porque cada chamada criaria um bloqueio. Ali quem protege é a restrição do banco. A segunda chamada encontra as noites ocupadas e recebe 409.
+
+## O painel ignora o toque que mirava outro pedido
+
+A lista se atualiza sozinha a cada meio minuto. Um pedido novo entra no topo, e o botão **Confirmar** dele aparece onde estava o do pedido anterior. Quem ia tocar nesse instante confirmaria o hóspede errado, e uma reserva cancelada não volta.
+
+Por isso o painel ignora **Confirmar** nos 700 milissegundos depois de uma mudança na lista. Cancelar abre uma pergunta com o nome do chalé e as datas, e o **Sim** dela segue a mesma espera. O tempo é uma estimativa de quanto alguém leva para reagir, não uma medida. Um teste para o relógio da página, faz o pedido novo chegar e toca no lugar antigo.
+
+A lista também nunca é corrigida na tela. Depois de cada ação, o painel lê tudo de novo e descarta uma resposta mais velha que ainda estivesse a caminho.
 
 ## Depois de um reinício do banco, todas as conexões são trocadas
 
@@ -61,6 +89,38 @@ O FastAPI manda as rotas síncronas para outra thread. A consulta ao banco leva 
 
 O limite de pedidos por visitante vive na memória. Com dois processos, cada um teria a sua contagem. Para usar mais de um, leve o contador para o PostgreSQL antes.
 
+## A sessão da anfitriã fica em um cookie, e não no `localStorage`
+
+Qualquer JavaScript que rode na página lê o `localStorage`. Se um pacote de terceiros for comprometido, ele leva a sessão embora. Um cookie `HttpOnly` não aparece em `document.cookie`, e o navegador o envia sozinho.
+
+- `Secure` impede o envio sem HTTPS. O navegador abre exceção para `localhost`.
+- `SameSite=Strict` impede que outro site aproveite a sessão para confirmar ou cancelar um pedido.
+- `Path=/api/v1/admin` deixa o cookie fora das rotas do hóspede.
+
+O cookie guarda a hora em que a sessão vence e uma assinatura HMAC-SHA256. A API confere os dois sem consultar o banco. A chave da assinatura é o próprio resultado do `scrypt`, então não há outro segredo para configurar, e trocar a senha encerra todas as sessões.
+
+O preço dessa escolha é que **Sair** só apaga o cookie do navegador. Uma cópia dele valeria até completar 12 horas. Para derrubá-la antes, troque a senha.
+
+O servidor recebe só o resultado do `scrypt`, em `ADMIN_SENHA_SCRYPT`. Se alguém colar a própria senha ali, a API não inicia e não mostra o valor. São cinco tentativas por endereço a cada 15 minutos, contadas antes do `scrypt`, que gasta 16 MiB em cada uma.
+
+## A demonstração não divide o banco com a pousada
+
+Quem visita o projeto precisa poder confirmar, cancelar e bloquear sem medo. A demonstração em `infra/compose.demo.yml` é outra instalação, com banco, senha e endereço próprios. Um banco só para as duas teria três problemas:
+
+- A senha da demonstração aparece na tela. Qualquer pessoa cancelaria uma reserva de verdade.
+- A limpeza das 4h apaga todos os pedidos. Um filtro errado levaria os reais junto.
+- Um pedido de teste seguraria noites que um hóspede quer.
+
+Ela também não recebe nada real para vazar. O Compose dela não lê o `.env`, as agendas são inventadas e o número do WhatsApp usa o DDD 00, que não existe.
+
+A API é a mesma nos dois lugares e não sabe que está em uma demonstração. Só as telas mudam, e a escolha acontece quando a imagem é montada. A imagem da pousada não leva o aviso do topo, a senha nem a prévia da mensagem.
+
+O código que apaga os pedidos fica em `scripts/demonstracao.py`, fora da imagem da API, e se recusa a rodar em um banco que não se chame `demonstracao`. Ele grava os exemplos pelas mesmas funções que atendem os hóspedes, então a restrição do banco vale para eles também. Um reinício no meio da limpeza só faz ela começar de novo.
+
+Dois exemplos esperam o sinal até a próxima limpeza, e não por 30 minutos. Com o prazo normal, quase ninguém encontraria um pedido para confirmar. O pedido de quem visita vale os 30 minutos de sempre.
+
+O painel aberto a qualquer um tem um preço. Alguém pode bloquear todas as datas ou encher o disco com pedidos, e o servidor da demonstração sofre com isso. A pousada, em outro servidor, não.
+
 ## Os segredos não chegam ao log
 
 O link de uma agenda do Airbnb é secreto, porque quem o tem lê todas as reservas. O link que a API exporta também leva um token.
@@ -69,11 +129,35 @@ O link de uma agenda do Airbnb é secreto, porque quem o tem lê todas as reserv
 - O httpx registra cada endereço em `INFO`, então o log dele fica em `WARNING`.
 - O log de acesso do uvicorn fica desligado.
 - O Caddy registra o endereço quando a API não responde. Um filtro no [Caddyfile](../infra/Caddyfile) corta o token.
-- Um token que não foi configurado não abre nada.
+- Uma senha ou um token que não foi configurado não abre nada.
 
-## Só o site da pousada chama a API pelo navegador
+## Os tipos das telas saem do contrato da API
 
-O PHP atual responde no mesmo endereço do site. A API vai ficar em um subdomínio, e para o navegador isso é outra origem. Sem uma liberação explícita, ele bloquearia a chamada da página `/reservar/`.
+O FastAPI descreve cada rota em `/openapi.json`. A imagem das telas gera esse contrato a partir do código Python do mesmo commit, e o `openapi-typescript` o transforma em tipos. Nenhum tipo de resposta foi escrito à mão.
+
+Para conferir, o campo `sinal` ganhou outro nome no Python, sem nenhuma mudança nas telas. A compilação parou com cinco erros, um em cada lugar que usava o campo.
+
+A disponibilidade tem duas formas, com e sem agenda ligada. No contrato elas são dois esquemas, separados pelo valor de `agenda`. O TypeScript só deixa ler `ocupado` depois que o código confere esse valor.
+
+## As telas e a API ficam no mesmo endereço
+
+O Caddy entrega os arquivos das telas e repassa `/api` e `/calendarios`. O navegador vê uma origem só, então as telas não precisam de liberação de CORS e o cookie da anfitriã pode ser `SameSite=Strict`.
+
+A política de segurança do Caddy só aceita scripts, estilos e fontes do próprio endereço. As fontes vêm no pacote, e nenhum outro servidor sabe quem visitou a página.
+
+## A agenda decide se a escolha ainda vale
+
+Entre abrir o calendário e fazer o pedido, outra pessoa pode ficar com as datas. A tela não tenta adivinhar. Quando a API recusa, ela lê a agenda de novo e confere se a escolha ainda cabe. Se não cabe, a escolha sai e as noites aparecem ocupadas.
+
+A mesma conferência serve para a troca de chalé. As datas acompanham o hóspede e voltam a valer quando ele retorna ao chalé em que estavam livres.
+
+## Um erro inesperado não deixa a página em branco
+
+Um erro não tratado faz o React apagar a tela. Aconteceu durante o desenvolvimento, quando o **Tentar de novo** funcionou e a página sumiu. O `scrollIntoView` do Chrome passou a devolver uma promessa, e o React a executou como se fosse uma função de limpeza. A causa foi corrigida, e agora qualquer erro desse tipo mostra uma frase que pede para recarregar.
+
+## Só o site da pousada chama a API de fora
+
+O PHP atual responde no mesmo endereço do site. O sistema vai ficar em um subdomínio, e para o navegador isso é outra origem. Sem uma liberação explícita, ele bloquearia a chamada da página `/reservar/`.
 
 `ORIGENS_PERMITIDAS` lista os endereços liberados. A página publicada do site foi testada em um navegador contra a API. Ela marcou as mesmas noites nos três chalés, e a chamada de uma origem fora da lista foi bloqueada.
 
@@ -81,9 +165,11 @@ O PHP atual responde no mesmo endereço do site. A API vai ficar em um subdomín
 
 `POST /api/v1/pedidos` aceita só o chalé, as datas e o número de pessoas. Um campo a mais, como nome ou telefone, recebe 422. Dos calendários externos, que trazem nomes e finais de telefone, a API guarda só o identificador e as datas. A conversa com o hóspede continua no WhatsApp.
 
+O nome é opcional e fica no navegador. A tela o junta à mensagem que a API devolveu, e um teste confere que ele não aparece em nenhuma requisição.
+
 ## O que ficou de fora
 
 - **Eventos recorrentes.** A API não expande `RRULE` nem `DURATION` do iCal, assim como o PHP atual. Uma reserva recorrente no Google conta só na primeira data.
-- **Tela da anfitriã.** Ela confirma ou cancela pelo código que chega no WhatsApp. Não há listagem de pedidos.
 - **Preços no banco.** A tabela é uma cópia da que o site publica. Quando ela mudar lá, rode `scripts/extrair_do_site.py`.
+- **Repetir o pedido depois de uma queda.** Se a conexão cair entre a gravação e a resposta, a pré-reserva existe e o hóspede não vê o código. Uma nova tentativa recebe 409 por até 30 minutos. Uma chave de idempotência resolveria, e a tela já oferece o WhatsApp nesse caso.
 - **Ferramenta de migração.** O esquema é um arquivo só, aplicado quando a API inicia. A primeira mudança depois de publicar pede um `002_*.sql` ou uma ferramenta como o Alembic.

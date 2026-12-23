@@ -16,6 +16,10 @@ export type Resultado<T> =
 // Sem prazo, o navegador espera minutos por uma conexão que caiu.
 const PRAZO = 10_000;
 
+// O servidor renova o cabeçalho Date uma vez por segundo. Contar o atraso faz o prazo do hóspede
+// terminar na tela junto com o do banco ou um segundo antes, nunca depois.
+const ATRASO_DO_CABECALHO = 1_000;
+
 export const api = createClient<paths>({
   baseUrl: "",
   fetch: (requisicao) => fetch(requisicao, { signal: AbortSignal.timeout(PRAZO) }),
@@ -32,8 +36,8 @@ export async function resultado<T>(chamada: Promise<Resposta<T>>): Promise<Resul
   }
   const { data, error, response } = resposta;
   if (response.ok) {
-    const horaDoServidor = Date.parse(response.headers.get("Date") ?? "") || Date.now();
-    return { tipo: "certo", dados: data as T, horaDoServidor };
+    const cabecalho = Date.parse(response.headers.get("Date") ?? "") || Date.now();
+    return { tipo: "certo", dados: data as T, horaDoServidor: cabecalho + ATRASO_DO_CABECALHO };
   }
   // Com a API parada, quem responde é o Caddy, com um 502 sem o corpo de erro.
   if (response.status < 500 && eErro(error)) {

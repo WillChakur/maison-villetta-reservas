@@ -410,9 +410,11 @@ fieldset {
   border-top: 1px solid var(--linha);
 }
 
+/* Os algarismos da fonte dos títulos têm um zero que parece a letra "o". */
 .preco-total dd {
   color: var(--verde);
   font: 1.75rem / 1.2 var(--titulo);
+  font-variant-numeric: lining-nums;
 }
 
 .opcoes {
@@ -539,6 +541,7 @@ form .aviso {
   background: var(--verde);
   color: var(--marfim);
   font: 1.5rem / 1.3 var(--titulo);
+  font-variant-numeric: lining-nums;
 }
 
 .prazo span {

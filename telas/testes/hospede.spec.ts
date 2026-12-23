@@ -2,6 +2,28 @@ import { expect, type Route, test } from "@playwright/test";
 import { hoje, somarDias, somarMeses } from "../src/datas.ts";
 import { andarAte, dia, type Esquemas, escolherDatas, noitesLivres } from "./apoio.ts";
 
+const MEIA_HORA = 30 * 60_000;
+
+/** O que a API responde, para os testes que não precisam gravar um pedido. */
+const pedidoCriado = (vence: number): Esquemas["PedidoCriado"] => ({
+  codigo: "MV-7K2Q",
+  expiraEm: new Date(vence).toISOString(),
+  whatsappBaseUrl: "https://wa.me/5511900000000?text=Ol%C3%A1",
+  cotacao: {
+    chale: "maison",
+    entrada: "2027-03-01",
+    saida: "2027-03-03",
+    noites: 2,
+    minimoNoites: 1,
+    disponivel: true,
+    primeiraNoiteOcupada: null,
+    linhas: [{ rotulo: "Diária", noites: 2, diaria: 340, subtotal: 680 }],
+    limpeza: 0,
+    total: 680,
+    sinal: 340,
+  },
+});
+
 test("reserva inteira só com o teclado, e o nome não sai do navegador", async ({
   page,
   request,
@@ -232,32 +254,35 @@ test("as datas escolhidas acompanham a troca de chalé e valem de novo na volta"
   await expect(page.getByText("Total")).toBeVisible();
 });
 
+test("a contagem não promete mais do que os 30 minutos", async ({ page, request }) => {
+  const { entrada, saida } = await noitesLivres(request, "maison");
+  const criacao = Date.parse("2027-01-10T12:00:00-03:00");
+  await page.route("**/api/v1/pedidos", (rota) =>
+    rota.fulfill({
+      status: 201,
+      // O servidor renova este cabeçalho uma vez por segundo, então ele pode chegar atrasado.
+      headers: { Date: new Date(criacao - 1_000).toUTCString() },
+      json: pedidoCriado(criacao + MEIA_HORA),
+    }),
+  );
+  await page.clock.install();
+  await page.goto("/");
+  await escolherDatas(page, entrada, saida);
+  await expect(page.getByText("Total")).toBeVisible();
+  await page.clock.pauseAt(new Date(Date.now() + 60_000));
+  await page.getByRole("button", { name: "Guardar as datas" }).click();
+  await expect(page.getByRole("timer")).toHaveText("faltam 30:00");
+});
+
 test("o pedido continua na tela ao recarregar, e o prazo termina sozinho", async ({ page }) => {
   await page.clock.install();
   const agora = Date.now();
-  const criado: Esquemas["PedidoCriado"] = {
-    codigo: "MV-7K2Q",
-    expiraEm: new Date(agora + 30 * 60_000).toISOString(),
-    whatsappBaseUrl: "https://wa.me/5511900000000?text=Ol%C3%A1",
-    cotacao: {
-      chale: "maison",
-      entrada: "2027-03-01",
-      saida: "2027-03-03",
-      noites: 2,
-      minimoNoites: 1,
-      disponivel: true,
-      primeiraNoiteOcupada: null,
-      linhas: [{ rotulo: "Diária", noites: 2, diaria: 340, subtotal: 680 }],
-      limpeza: 0,
-      total: 680,
-      sinal: 340,
-    },
-  };
+  const criado = pedidoCriado(agora + MEIA_HORA);
   await page.addInitScript((pedido) => sessionStorage.setItem("pedido-1", JSON.stringify(pedido)), {
     ...criado,
     pessoas: 2,
     link: criado.whatsappBaseUrl,
-    venceEm: agora + 30 * 60_000,
+    venceEm: agora + MEIA_HORA,
   });
 
   await page.goto("/");

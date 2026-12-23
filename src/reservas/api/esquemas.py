@@ -126,6 +126,7 @@ class PedidoDaAnfitria(_Modelo):
     pessoas: int | None
     total: Reais | None
     sinal: Reais | None
+    criado_em: datetime
     expira_em: datetime | None
 
 

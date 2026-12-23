@@ -348,6 +348,7 @@ class TestAnfitria:
             "pessoas": 2,
             "total": 1200,
             "sinal": 600,
+            "criadoEm": "2027-01-10T12:00:00-03:00",
             "expiraEm": None,
         }
         assert depois.headers["Content-Type"] == "text/calendar; charset=utf-8"
@@ -571,6 +572,7 @@ class TestLista:
                 "total": None,
                 "sinal": None,
                 "expiraEm": None,
+                "criadoEm": "2027-01-10T12:00:00-03:00",
             },
             {
                 "codigo": esperando,
@@ -583,6 +585,7 @@ class TestLista:
                 "total": 1200,
                 "sinal": 600,
                 "expiraEm": "2027-01-10T12:30:00-03:00",
+                "criadoEm": "2027-01-10T12:00:00-03:00",
             },
             {
                 "codigo": confirmada,
@@ -595,6 +598,7 @@ class TestLista:
                 "total": 1700,
                 "sinal": 850,
                 "expiraEm": None,
+                "criadoEm": "2027-01-10T12:00:00-03:00",
             },
         ]
 
@@ -608,6 +612,21 @@ class TestLista:
 
         assert (pedido["codigo"], pedido["estado"]) == (codigo, "expirada")
         assert pedido["expiraEm"] is None
+
+    async def test_pedido_abandonado_sai_da_lista_uma_semana_depois(
+        self, api: Cliente, relogio: Relogio
+    ) -> None:
+        em_maio = {"entrada": "2027-05-10", "saida": "2027-05-13"}
+        codigo = (await pedir(api, **em_maio)).json()["codigo"]
+        relogio.avancar(days=6, hours=23)
+        assert [pedido["codigo"] for pedido in await listar(api)] == [codigo]
+
+        relogio.avancar(hours=1)
+        assert await listar(api) == []
+
+        # Se o sinal chegar mesmo assim, o código continua valendo.
+        assert (await administrar(api, codigo, "confirmar")).status_code == 200
+        assert [pedido["codigo"] for pedido in await listar(api)] == [codigo]
 
     async def test_nao_mostra_cancelados_nem_estadias_que_ja_terminaram(
         self, api: Cliente, relogio: Relogio

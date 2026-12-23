@@ -11,6 +11,7 @@ from reservas.dominio.datas import DIAS_DE_AGENDA, Estadia, contar, dia_e_mes, p
 from reservas.dominio.precos import TabelaDePrecos, formatar_reais
 
 PRAZO_DO_SINAL = timedelta(minutes=30)
+TEMPO_NA_LISTA = timedelta(days=7)
 
 # Sem 0, O, 1, I e L, que se confundem quando alguém lê o código em voz alta.
 LETRAS_DO_CODIGO = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
@@ -42,8 +43,8 @@ class Pedido:
     pessoas: int | None
     total: int | None
     sinal: int | None
+    criado_em: datetime
     expira_em: datetime | None
-    atualizado_em: datetime
 
 
 class RegraViolada(ValueError):

@@ -231,7 +231,8 @@ async def sair(resposta: Response) -> None:
 async def listar_pedidos(servicos: ServicosDaApi) -> list[PedidoDaAnfitria]:
     """Ficam de fora os cancelados e as estadias que já terminaram.
 
-    Um pedido que passou dos 30 minutos aparece como expirado e ainda pode ser confirmado.
+    Um pedido que passou dos 30 minutos aparece como expirado e ainda pode ser confirmado. Sem
+    confirmação, ele sai da lista em uma semana.
     """
     return [_montar_pedido(pedido) for pedido in await servicos.repositorio.listar()]
 
@@ -366,5 +367,6 @@ def _montar_pedido(pedido: Pedido) -> PedidoDaAnfitria:
         pessoas=pedido.pessoas,
         total=pedido.total,
         sinal=pedido.sinal,
+        criado_em=pedido.criado_em,
         expira_em=pedido.expira_em,
     )

@@ -14,14 +14,21 @@ from reservas.db import Conexao, Pool
 from reservas.dominio.chales import Chale
 from reservas.dominio.datas import Estadia, Relogio
 from reservas.dominio.ical import EventoExterno, EventoProprio
-from reservas.dominio.pedidos import PRAZO_DO_SINAL, Estado, Origem, Pedido, gerar_codigo
+from reservas.dominio.pedidos import (
+    PRAZO_DO_SINAL,
+    TEMPO_NA_LISTA,
+    Estado,
+    Origem,
+    Pedido,
+    gerar_codigo,
+)
 from reservas.dominio.precos import Cotacao
 
 TENTATIVAS_DE_CODIGO = 5
 
 _COLUNAS = sql.SQL(
     "codigo_pedido, origem, chale, lower(estadia), upper(estadia), estado, "
-    "pessoas, total_centavos, sinal_centavos, expira_em, atualizado_em"
+    "pessoas, total_centavos, sinal_centavos, criado_em, expira_em"
 )
 _RESUMO_NO_CALENDARIO = {Origem.DIRETA: "Reserva direta", Origem.BLOQUEIO: "Bloqueio"}
 
@@ -161,7 +168,8 @@ class Repositorio:
         raise RuntimeError("não consegui gerar um código de pedido livre")
 
     async def listar(self) -> list[Pedido]:
-        """Pedidos e bloqueios que a anfitriã ainda pode mudar: nem cancelados, nem encerrados."""
+        """O que a anfitriã ainda pode mudar: nem cancelado, nem encerrado, nem abandonado."""
+        agora = self._relogio()
         async with self._pool.connection() as conexao:
             cursor = await conexao.execute(
                 sql.SQL(
@@ -169,10 +177,11 @@ class Repositorio:
                     SELECT {} FROM ocupacoes
                     WHERE origem IN ('direta', 'bloqueio') AND estado <> 'cancelada'
                         AND upper(estadia) > %s
+                        AND (estado = 'confirmada' OR criado_em > %s)
                     ORDER BY estadia, chale
                     """
                 ).format(_COLUNAS),
-                [self._relogio().date()],
+                [agora.date(), agora - TEMPO_NA_LISTA],
             )
             return [self._pedido(linha) for linha in await cursor.fetchall()]
 
@@ -371,8 +380,8 @@ class Repositorio:
             pessoas,
             total,
             sinal,
+            criado_em,
             expira_em,
-            atualizado_em,
         ) = linha
         # O banco só marca um pedido como expirado na próxima escrita no chalé.
         venceu = expira_em is not None and expira_em <= self._relogio()
@@ -385,6 +394,6 @@ class Repositorio:
             pessoas=pessoas,
             total=total,
             sinal=sinal,
+            criado_em=criado_em,
             expira_em=None if venceu else expira_em,
-            atualizado_em=atualizado_em,
         )

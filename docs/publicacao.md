@@ -6,29 +6,28 @@ A demonstração, os passos 2 a 4 da pousada, a cópia e a restauração do banc
 
 ## Antes de começar
 
-- Tenha um servidor Linux com Docker e o plugin Compose. Abra as portas 80 e 443 nele. Um servidor com 1 GB de memória deve bastar. A demonstração inteira usa cerca de 140 MB, e montar as telas chega a 313 MB.
+- Tenha um servidor com Ubuntu 24.04, 1 GB de memória e as portas 80 e 443 abertas. A instalação da demonstração passou em um Ubuntu limitado a 768 MB, sem swap. Os programas chegaram a 551 MB enquanto as telas eram montadas.
+- Para o sistema da pousada, instale antes o Docker com `sudo apt install docker.io docker-compose-v2 docker-buildx git`. O instalador da demonstração já faz isso.
 - Crie um registro DNS do tipo `A` que aponte o subdomínio para o servidor. Não crie um `AAAA`: em IPv6 o Docker pode esconder o endereço do visitante, e o limite de pedidos contaria todos como um só.
 
 ## Publicar a demonstração
 
-Baixe o projeto no servidor e escreva o subdomínio em `infra/.env`. A demonstração não precisa de mais nada:
+Crie um servidor vazio com Ubuntu 24.04 e aponte o subdomínio para ele. Depois rode o instalador no servidor. Ele instala o Docker, baixa o projeto em `/opt/reservas` e põe a demonstração no ar:
 
 ```sh
-git clone <endereço do repositório> reservas
-cd reservas
-echo "DOMINIO=demonstracao.exemplo.com.br" > infra/.env
-docker compose -f infra/compose.demo.yml up -d --build --wait
+curl -fsSLO https://raw.githubusercontent.com/WillChakur/maison-villetta-reservas/main/infra/instalar_demonstracao.sh
+sudo DOMINIO=demonstracao.exemplo.com.br sh instalar_demonstracao.sh
 ```
 
-O Caddy pede o certificado HTTPS sozinho na primeira visita. Abra `https://demonstracao.exemplo.com.br` no celular, fora do Wi-Fi de casa, faça um pedido e confirme no painel com a senha que a tela mostra. Depois reinicie o servidor. A demonstração volta sozinha, com os seis pedidos de exemplo.
+O Caddy pede o certificado HTTPS sozinho. Abra `https://demonstracao.exemplo.com.br` no celular, fora do Wi-Fi de casa, faça um pedido e confirme no painel com a senha que a tela mostra. Depois reinicie o servidor. A demonstração volta sozinha, com os seis pedidos de exemplo.
 
 Os dados recomeçam às 4h, no horário de Brasília. Para limpar antes disso:
 
 ```sh
-docker compose -f infra/compose.demo.yml restart pedidos-de-exemplo
+sudo docker compose -f /opt/reservas/infra/compose.demo.yml restart pedidos-de-exemplo
 ```
 
-O banco da demonstração não precisa de cópia de segurança, porque tudo nele é recriado. Para atualizar, use `git pull` e repita o `up`.
+O banco da demonstração não precisa de cópia de segurança, porque tudo nele é recriado. Para atualizar, rode o instalador de novo.
 
 ## Publicar o sistema da pousada
 

@@ -131,6 +131,34 @@ test("se a API cai na hora do pedido, a mensagem leva as datas escolhidas", asyn
   await expect(page.getByRole("button", { name: "Guardar as datas" })).toBeVisible();
 });
 
+test("o pedido só sai depois que o preço apareceu", async ({ page, request }) => {
+  const { entrada, saida } = await noitesLivres(request, "maison");
+  let pedidos = 0;
+  await page.route("**/api/v1/pedidos", (rota) => {
+    pedidos++;
+    return rota.abort();
+  });
+  let mostrarPreco = () => {};
+  const preco = new Promise<void>((resolver) => {
+    mostrarPreco = resolver;
+  });
+  await page.route("**/api/v1/cotacao*", async (rota) => {
+    await preco;
+    await rota.continue();
+  });
+  await page.goto("/");
+  await escolherDatas(page, entrada, saida);
+  const nome = page.getByLabel("Seu nome, se quiser");
+  await nome.press("Enter");
+  expect(pedidos).toBe(0);
+
+  mostrarPreco();
+  await expect(page.getByText("Total")).toBeVisible();
+  await nome.press("Enter");
+  await expect(page.getByRole("alert")).toContainText("O sistema de reservas não respondeu");
+  expect(pedidos).toBe(1);
+});
+
 test("um erro inesperado mostra uma frase, e não uma página em branco", async ({ page }) => {
   await page.route("**/api/v1/disponibilidade*", (rota) =>
     rota.fulfill({ json: { chale: "maison", agenda: true } }),

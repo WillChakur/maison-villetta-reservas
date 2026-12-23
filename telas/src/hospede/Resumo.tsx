@@ -54,10 +54,11 @@ export function Resumo({ chale, selecao, aoReservar, aoPerder, aoRecusar, aoTent
   }
 
   const { entrada, saida } = selecao;
+  const esperando = enviando || cotacao === "calculando";
 
   async function enviar(evento: FormEvent) {
     evento.preventDefault();
-    if (enviando) return;
+    if (esperando) return;
     setEnviando(true);
     setRecusa("");
     const resposta = await criarPedido({ chale, entrada, saida, pessoas });
@@ -112,7 +113,7 @@ export function Resumo({ chale, selecao, aoReservar, aoPerder, aoRecusar, aoTent
         Fica no seu aparelho e só entra na mensagem do WhatsApp.
       </p>
       {recusa && <Aviso>{recusa}</Aviso>}
-      <button type="submit" className="botao" aria-disabled={enviando || cotacao === "calculando"}>
+      <button type="submit" className="botao" aria-disabled={esperando}>
         {enviando ? "Guardando as datas…" : "Guardar as datas por 30 minutos"}
       </button>
       <p className="dica">

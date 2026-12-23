@@ -36,10 +36,11 @@ class EventoExterno:
 
 
 @dataclass(frozen=True, slots=True)
-class ReservaDireta:
+class EventoProprio:
     codigo: str
+    resumo: str
     estadia: Estadia
-    atualizada_em: datetime
+    atualizado_em: datetime
 
 
 @dataclass(frozen=True, slots=True)
@@ -126,8 +127,8 @@ def _fuso(parametros: str) -> ZoneInfo:
         return FUSO
 
 
-def gerar_calendario(reservas: Iterable[ReservaDireta]) -> str:
-    """O calendário que o Airbnb importa para bloquear as datas das reservas diretas."""
+def gerar_calendario(eventos: Iterable[EventoProprio]) -> str:
+    """O calendário que o Airbnb importa para fechar as datas das reservas e dos bloqueios."""
     linhas = [
         "BEGIN:VCALENDAR",
         "VERSION:2.0",
@@ -135,14 +136,14 @@ def gerar_calendario(reservas: Iterable[ReservaDireta]) -> str:
         "CALSCALE:GREGORIAN",
         "METHOD:PUBLISH",
     ]
-    for reserva in reservas:
+    for evento in eventos:
         linhas += [
             "BEGIN:VEVENT",
-            f"UID:{reserva.codigo}@{DOMINIO}",
-            f"DTSTAMP:{reserva.atualizada_em.astimezone(UTC):%Y%m%dT%H%M%SZ}",
-            f"DTSTART;VALUE=DATE:{reserva.estadia.entrada:%Y%m%d}",
-            f"DTEND;VALUE=DATE:{reserva.estadia.saida:%Y%m%d}",
-            "SUMMARY:Reserva direta",
+            f"UID:{evento.codigo}@{DOMINIO}",
+            f"DTSTAMP:{evento.atualizado_em.astimezone(UTC):%Y%m%dT%H%M%SZ}",
+            f"DTSTART;VALUE=DATE:{evento.estadia.entrada:%Y%m%d}",
+            f"DTEND;VALUE=DATE:{evento.estadia.saida:%Y%m%d}",
+            f"SUMMARY:{evento.resumo}",
             "END:VEVENT",
         ]
     linhas.append("END:VCALENDAR")

@@ -12,6 +12,7 @@ from reservas.config import Config
 from reservas.db import Pool
 from reservas.main import criar_app
 from tests.conftest import Relogio, cliente_de
+from tests.test_api import ANFITRIA
 
 pytestmark = pytest.mark.anyio
 
@@ -65,3 +66,20 @@ async def test_controle_metade_em_outro_chale_da_dois_vencedores(app: FastAPI, p
 
     assert respostas == {201: 2, 409: VISITANTES - 2}
     assert await pre_reservas(pool) == 2
+
+
+async def test_bloqueios_e_pedidos_no_mesmo_instante_so_um_consegue(app: FastAPI) -> None:
+    periodo = {"chale": "maison", "entrada": "2027-03-01", "saida": "2027-03-04"}
+
+    respostas = await asyncio.gather(
+        *(
+            cliente_de(app, f"10.0.0.{n}").post("/api/v1/pedidos", json=periodo | {"pessoas": 2})
+            for n in range(VISITANTES // 2)
+        ),
+        *(
+            cliente_de(app).post("/api/v1/admin/bloqueios", json=periodo, headers=ANFITRIA)
+            for _ in range(VISITANTES // 2)
+        ),
+    )
+
+    assert Counter(r.status_code for r in respostas) == {201: 1, 409: VISITANTES - 1}

@@ -13,6 +13,9 @@ pytestmark = pytest.mark.anyio
 
 _numeros = itertools.count()
 
+SEM_HOSPEDE = {"pessoas": None, "total": None}
+BLOQUEIO = {"origem": "bloqueio", **SEM_HOSPEDE}
+
 
 async def inserir(pool: Pool, chale: str, entrada: str, saida: str, **colunas: Any) -> None:
     valores = {
@@ -75,8 +78,22 @@ async def test_duas_reservas_diretas_nunca_dividem_uma_noite(
         await inserir(pool, "maison", entrada, saida)
 
 
+@pytest.mark.parametrize(
+    ("primeira", "segunda"),
+    [({}, BLOQUEIO), (BLOQUEIO, {}), (BLOQUEIO, BLOQUEIO)],
+    ids=["bloqueio-sobre-reserva", "reserva-sobre-bloqueio", "bloqueio-sobre-bloqueio"],
+)
+async def test_bloqueio_nunca_divide_uma_noite(
+    pool: Pool, primeira: dict[str, Any], segunda: dict[str, Any]
+) -> None:
+    await inserir(pool, "maison", "2027-01-15", "2027-01-18", **primeira)
+
+    with pytest.raises(ExclusionViolation):
+        await inserir(pool, "maison", "2027-01-17", "2027-01-20", **segunda)
+
+
 async def test_a_mesma_estadia_pode_estar_na_api_no_google_e_no_airbnb(pool: Pool) -> None:
-    externa = {"codigo": None, "pessoas": None, "total": None}
+    externa = {"codigo": None, **SEM_HOSPEDE}
     await inserir(pool, "maison", "2027-01-15", "2027-01-18")
     await inserir(pool, "maison", "2027-01-15", "2027-01-18", origem="google", uid="1", **externa)
     await inserir(pool, "maison", "2027-01-15", "2027-01-18", origem="airbnb", uid="1", **externa)
@@ -105,6 +122,34 @@ async def test_reserva_direta_incompleta_ou_incoerente_e_recusada(
         await inserir(
             pool, "maison", **({"entrada": "2027-01-15", "saida": "2027-01-18"} | colunas)
         )
+
+
+@pytest.mark.parametrize(
+    "colunas",
+    [
+        {"pessoas": 2},
+        {"total": 1200_00},
+        {"codigo": None},
+        {"uid": "1"},
+        {"estado": "aguardando_sinal", "expira_em": "2027-01-10T12:30:00-03:00"},
+        {"estado": "expirada"},
+    ],
+    ids=lambda colunas: "-".join(colunas),
+)
+async def test_bloqueio_so_tem_codigo_e_datas(pool: Pool, colunas: dict[str, Any]) -> None:
+    with pytest.raises(CheckViolation):
+        await inserir(pool, "maison", "2027-01-15", "2027-01-18", **(BLOQUEIO | colunas))
+
+
+async def test_so_o_airbnb_e_o_google_sao_fontes_de_calendario(pool: Pool) -> None:
+    async with pool.connection() as conexao:
+        for origem in ("direta", "bloqueio"):
+            with pytest.raises(CheckViolation):
+                await conexao.execute(
+                    "INSERT INTO fontes_calendario (chale, origem, ultima_tentativa) "
+                    "VALUES ('maison', %s, now())",
+                    [origem],
+                )
 
 
 async def test_o_esquema_pode_ser_aplicado_de_novo_por_varias_instancias(pool: Pool) -> None:

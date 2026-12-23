@@ -95,14 +95,25 @@ class PedidoCriado(_Modelo):
     whatsapp_base_url: str
 
 
+class NovoBloqueio(_Modelo):
+    model_config = ConfigDict(extra="forbid")
+
+    chale: Chale
+    entrada: Dia
+    saida: Dia
+
+
 class PedidoDaAnfitria(_Modelo):
+    """Um pedido, uma reserva direta ou um bloqueio, que não tem pessoas nem valores."""
+
     codigo: str
+    origem: Origem
     estado: Estado
     chale: Chale
     entrada: date
     saida: date
-    pessoas: int
-    total: Reais
+    pessoas: int | None
+    total: Reais | None
     sinal: Reais | None
     expira_em: datetime | None
 

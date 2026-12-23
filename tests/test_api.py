@@ -47,6 +47,17 @@ async def administrar(api: Cliente, codigo: str, acao: str) -> httpx.Response:
     return await api.post(f"/api/v1/admin/pedidos/{codigo}/{acao}", headers=ANFITRIA)
 
 
+async def bloquear(api: Cliente, **mudancas: Any) -> httpx.Response:
+    return await api.post("/api/v1/admin/bloqueios", json=estadia() | mudancas, headers=ANFITRIA)
+
+
+async def listar(api: Cliente) -> list[dict[str, Any]]:
+    resposta = await api.get("/api/v1/admin/pedidos", headers=ANFITRIA)
+    assert resposta.status_code == 200
+    lista: list[dict[str, Any]] = resposta.json()
+    return lista
+
+
 async def ocupado(api: Cliente, chale: str = "maison") -> list[list[str]]:
     corpo = (await api.get("/api/v1/disponibilidade", params={"chale": chale})).json()
     periodos: list[list[str]] = corpo.get("ocupado", [])
@@ -326,6 +337,7 @@ class TestAnfitria:
         assert resposta.status_code == 200
         assert resposta.json() == estadia() | {
             "codigo": codigo,
+            "origem": "direta",
             "estado": "confirmada",
             "pessoas": 2,
             "total": 1200,
@@ -449,6 +461,169 @@ class TestAnfitria:
             calendario = await api.get("/calendarios/maison/.ics")
 
         assert (admin.status_code, calendario.status_code) == (401, 404)
+
+
+class TestLista:
+    async def test_mostra_pedidos_reservas_e_bloqueios_na_ordem_das_datas(
+        self, api: Cliente
+    ) -> None:
+        confirmada = (await pedir(api, chale="villetta")).json()["codigo"]
+        await administrar(api, confirmada, "confirmar")
+        bloqueio = (await bloquear(api, chale="piemont", entrada="2027-01-12")).json()["codigo"]
+        esperando = (await pedir(api)).json()["codigo"]
+
+        assert await listar(api) == [
+            {
+                "codigo": bloqueio,
+                "origem": "bloqueio",
+                "estado": "confirmada",
+                "chale": "piemont",
+                "entrada": "2027-01-12",
+                "saida": "2027-01-18",
+                "pessoas": None,
+                "total": None,
+                "sinal": None,
+                "expiraEm": None,
+            },
+            {
+                "codigo": esperando,
+                "origem": "direta",
+                "estado": "aguardando_sinal",
+                "chale": "maison",
+                "entrada": "2027-01-15",
+                "saida": "2027-01-18",
+                "pessoas": 2,
+                "total": 1200,
+                "sinal": 600,
+                "expiraEm": "2027-01-10T12:30:00-03:00",
+            },
+            {
+                "codigo": confirmada,
+                "origem": "direta",
+                "estado": "confirmada",
+                "chale": "villetta",
+                "entrada": "2027-01-15",
+                "saida": "2027-01-18",
+                "pessoas": 2,
+                "total": 1700,
+                "sinal": 850,
+                "expiraEm": None,
+            },
+        ]
+
+    async def test_pedido_que_passou_do_prazo_aparece_como_expirado(
+        self, api: Cliente, relogio: Relogio
+    ) -> None:
+        codigo = (await pedir(api)).json()["codigo"]
+        relogio.avancar(minutes=30)
+
+        [pedido] = await listar(api)
+
+        assert (pedido["codigo"], pedido["estado"]) == (codigo, "expirada")
+        assert pedido["expiraEm"] is None
+
+    async def test_nao_mostra_cancelados_nem_estadias_que_ja_terminaram(
+        self, api: Cliente, relogio: Relogio
+    ) -> None:
+        cancelado = (await pedir(api, chale="piemont")).json()["codigo"]
+        await administrar(api, cancelado, "cancelar")
+        codigo = (await pedir(api)).json()["codigo"]
+        await administrar(api, codigo, "confirmar")
+
+        relogio.avancar(days=7)
+        assert [pedido["codigo"] for pedido in await listar(api)] == [codigo]
+
+        relogio.avancar(days=1)
+        assert await listar(api) == []
+
+    async def test_nao_mostra_as_reservas_do_airbnb_nem_do_google(
+        self, abrir_api: AbrirApi, com_airbnb: Config, importar: Any
+    ) -> None:
+        await importar(("2027-01-15", "2027-01-18"))
+
+        async with abrir_api(com_airbnb, sem_agendas()) as api:
+            assert await listar(api) == []
+
+
+class TestBloqueio:
+    async def test_fecha_as_datas_para_o_hospede_e_para_o_airbnb(self, api: Cliente) -> None:
+        resposta = await bloquear(api)
+        codigo = resposta.json()["codigo"]
+
+        assert resposta.status_code == 201
+        assert resposta.json()["origem"] == "bloqueio"
+        cotacao = (await api.get("/api/v1/cotacao", params=estadia())).json()
+        assert (cotacao["disponivel"], cotacao["primeiraNoiteOcupada"]) == (False, "2027-01-15")
+        assert await ocupado(api) == [["2027-01-15", "2027-01-18"]]
+        calendario = await api.get(CALENDARIO_MAISON)
+        assert "SUMMARY:Bloqueio" in calendario.text
+        assert ler_calendario(calendario.content) == [
+            EventoExterno(
+                f"{codigo}@maisonvilleta.com.br", Estadia(date(2027, 1, 15), date(2027, 1, 18))
+            )
+        ]
+
+    async def test_bloqueio_e_reserva_nao_dividem_uma_noite(self, api: Cliente) -> None:
+        await pedir(api)
+        em_cima_da_reserva = await bloquear(api, entrada="2027-01-17", saida="2027-01-20")
+        await bloquear(api, entrada="2027-01-18", saida="2027-01-20")
+        em_cima_do_bloqueio = await pedir(api, entrada="2027-01-19", saida="2027-01-21")
+
+        assert [r.status_code for r in (em_cima_da_reserva, em_cima_do_bloqueio)] == [409, 409]
+        assert em_cima_da_reserva.json()["codigo"] == "datas_ocupadas"
+        assert em_cima_do_bloqueio.json()["codigo"] == "datas_ocupadas"
+        assert await ocupado(api) == [["2027-01-15", "2027-01-20"]]
+
+    async def test_nao_bloqueia_por_cima_do_airbnb(
+        self, abrir_api: AbrirApi, com_airbnb: Config, importar: Any
+    ) -> None:
+        await importar(("2027-01-16", "2027-01-17"))
+
+        async with abrir_api(com_airbnb, sem_agendas()) as api:
+            assert (await bloquear(api)).status_code == 409
+
+    async def test_pode_fechar_datas_de_um_pedido_que_venceu(
+        self, api: Cliente, relogio: Relogio
+    ) -> None:
+        codigo = (await pedir(api)).json()["codigo"]
+        relogio.avancar(minutes=30)
+
+        assert (await bloquear(api)).status_code == 201
+        assert (await administrar(api, codigo, "confirmar")).status_code == 409
+
+    async def test_cancelar_o_bloqueio_libera_as_datas(self, api: Cliente) -> None:
+        codigo = (await bloquear(api)).json()["codigo"]
+
+        resposta = await administrar(api, codigo, "cancelar")
+
+        assert (resposta.status_code, resposta.json()["estado"]) == (200, "cancelada")
+        assert await ocupado(api) == []
+        assert ler_calendario((await api.get(CALENDARIO_MAISON)).content) == []
+
+    async def test_uma_noite_basta_mesmo_quando_a_estadia_minima_e_maior(
+        self, api: Cliente
+    ) -> None:
+        carnaval = {"entrada": "2027-02-06", "saida": "2027-02-07"}
+
+        assert (await pedir(api, **carnaval)).json()["codigo"] == "estadia_minima"
+        assert (await bloquear(api, **carnaval)).status_code == 201
+
+    @pytest.mark.parametrize(
+        ("mudancas", "codigo"),
+        [
+            ({"entrada": "2027-01-09"}, "entrada_no_passado"),
+            ({"saida": "2027-01-15"}, "saida_antes_da_entrada"),
+            ({"saida": "2028-01-12"}, "fora_da_agenda"),
+            ({"motivo": "pintura"}, "campos_invalidos"),
+        ],
+    )
+    async def test_recusa_datas_fora_da_agenda_e_campos_a_mais(
+        self, api: Cliente, mudancas: dict[str, Any], codigo: str
+    ) -> None:
+        resposta = await bloquear(api, **mudancas)
+
+        assert (resposta.status_code, resposta.json()["codigo"]) == (422, codigo)
+        assert await listar(api) == []
 
 
 class TestCalendarioExportado:

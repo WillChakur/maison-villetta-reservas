@@ -1,4 +1,4 @@
-"""Regras do pedido de reserva direta: prazo, janela de datas, código e mensagem do WhatsApp."""
+"""Regras dos pedidos e dos bloqueios: prazo, janela de datas, código e mensagem do WhatsApp."""
 
 import secrets
 from dataclasses import dataclass
@@ -20,6 +20,7 @@ class Origem(StrEnum):
     AIRBNB = "airbnb"
     GOOGLE = "google"
     DIRETA = "direta"
+    BLOQUEIO = "bloqueio"
 
 
 class Estado(StrEnum):
@@ -31,12 +32,15 @@ class Estado(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Pedido:
+    """Um pedido de reserva direta ou um bloqueio, que não tem hóspedes nem preço."""
+
     codigo: str
+    origem: Origem
     chale: Chale
     estadia: Estadia
     estado: Estado
-    pessoas: int
-    total: int
+    pessoas: int | None
+    total: int | None
     sinal: int | None
     expira_em: datetime | None
     atualizado_em: datetime
@@ -49,8 +53,8 @@ class RegraViolada(ValueError):
         self.mensagem = mensagem
 
 
-def validar_estadia(entrada: date, saida: date, hoje: date, tabela: TabelaDePrecos) -> Estadia:
-    """Aplica as mesmas regras, na mesma ordem e com as mesmas mensagens da página /reservar/."""
+def validar_periodo(entrada: date, saida: date, hoje: date) -> Estadia:
+    """As datas precisam caber na agenda. Vale para pedidos e para bloqueios."""
     ultima_saida = hoje + timedelta(days=DIAS_DE_AGENDA)
     ultima_entrada = ultima_saida - timedelta(days=1)
 
@@ -65,8 +69,12 @@ def validar_estadia(entrada: date, saida: date, hoje: date, tabela: TabelaDePrec
         raise RegraViolada("saida_antes_da_entrada", "A saída precisa ser depois da entrada.")
     if saida > ultima_saida:
         raise RegraViolada("fora_da_agenda", f"A agenda vai até {por_extenso(ultima_saida)}.")
+    return Estadia(entrada, saida)
 
-    estadia = Estadia(entrada, saida)
+
+def validar_estadia(entrada: date, saida: date, hoje: date, tabela: TabelaDePrecos) -> Estadia:
+    """Aplica as mesmas regras, na mesma ordem e com as mesmas mensagens da página /reservar/."""
+    estadia = validar_periodo(entrada, saida, hoje)
     minimo = tabela.minimo_de_noites(entrada)
     if len(estadia) < minimo:
         raise RegraViolada(
@@ -82,6 +90,8 @@ def gerar_codigo() -> str:
 
 
 def link_do_whatsapp(numero: str, pedido: Pedido) -> str:
+    assert pedido.pessoas
+    assert pedido.total
     estadia = pedido.estadia
     mensagem = (
         f"Olá! Gostaria de reservar o {pedido.chale.nome} de {por_extenso(estadia.entrada)}, "

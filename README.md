@@ -13,7 +13,7 @@ O site da [Maison & Villetta](https://maisonvilleta.com.br) mostra as datas livr
 - Duas pessoas podem pedir as mesmas noites, porque o pedido não segura as datas.
 - O preço só existe no navegador, e o servidor não sabe o que o hóspede viu.
 
-Esta API guarda as reservas no PostgreSQL, calcula o preço no servidor e segura as datas por 30 minutos depois do pedido. Ela também exporta as reservas diretas em um calendário que o Airbnb importa.
+Esta API guarda as reservas no PostgreSQL, calcula o preço no servidor e segura as datas por 30 minutos depois do pedido. Ela também exporta as reservas diretas e os bloqueios em um calendário que o Airbnb importa.
 
 ## Como funciona
 
@@ -82,14 +82,16 @@ docker compose down -v
 | `GET /api/v1/disponibilidade` | Site | Lista as noites ocupadas dos próximos 12 meses |
 | `GET /api/v1/cotacao` | Site | Calcula o total e o sinal, e diz se as datas estão livres |
 | `POST /api/v1/pedidos` | Site | Segura as datas e devolve o link do WhatsApp |
+| `GET /api/v1/admin/pedidos` | Anfitriã | Lista os pedidos, as reservas diretas e os bloqueios que ainda valem |
 | `POST /api/v1/admin/pedidos/{codigo}/confirmar` | Anfitriã | Confirma o pedido depois do sinal |
-| `POST /api/v1/admin/pedidos/{codigo}/cancelar` | Anfitriã | Cancela o pedido e libera as datas |
-| `GET /calendarios/{chale}/{token}.ics` | Airbnb | Exporta as reservas diretas confirmadas |
+| `POST /api/v1/admin/pedidos/{codigo}/cancelar` | Anfitriã | Cancela o pedido ou o bloqueio e libera as datas |
+| `POST /api/v1/admin/bloqueios` | Anfitriã | Fecha datas sem hóspede |
+| `GET /calendarios/{chale}/{token}.ics` | Airbnb | Exporta as reservas diretas confirmadas e os bloqueios |
 | `GET /healthz` | Monitoramento | Mostra a situação do banco e de cada agenda |
 
 ## Decisões principais
 
-- **Duas reservas diretas nunca dividem uma noite.** Quem garante é uma restrição de exclusão do PostgreSQL, não uma conferência no código. Uma trava por chalé evita os deadlocks que ela causa sob disputa.
+- **Duas reservas diretas nunca dividem uma noite, e um bloqueio também não.** Quem garante é uma restrição de exclusão do PostgreSQL, não uma conferência no código. Uma trava por chalé evita os deadlocks que ela causa sob disputa.
 - **As reservas externas podem se sobrepor.** Elas já aconteceram fora daqui. Recusar uma delas só esconderia o conflito.
 - **O preço é igual ao do site, até no arredondamento.** Um teste executa o JavaScript publicado e compara centavo por centavo.
 - **Uma falha na agenda nunca libera datas.** A API mantém a última versão boa e avisa em `/healthz`.

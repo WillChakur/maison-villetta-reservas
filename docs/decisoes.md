@@ -12,11 +12,13 @@ Antes de gravar, a API pega uma trava por chalé com `pg_advisory_xact_lock`. No
 
 O teste `test_50_pedidos_pelas_mesmas_noites_so_um_consegue` faz 20 disputas de 50 pedidos. Sem a trava, ele falhou em 8 de 8 execuções.
 
-## A restrição vale só para as reservas diretas
+## A restrição vale só para o que nasce aqui
 
 A primeira versão do esquema proibia sobreposição entre todas as origens. Ela quebrava em um caso comum, quando a anfitriã anota no Google Agenda uma estadia que a API já confirmou. O banco recusava o evento e a sincronização daquela agenda inteira falhava.
 
 Uma reserva do Airbnb ou do Google já aconteceu. Recusar o registro não desfaz a reserva, só esconde o conflito. Por isso as externas entram sempre, mesmo sobrepostas. A API confere a agenda externa quando o hóspede pede e de novo quando a anfitriã confirma.
+
+Um bloqueio também nasce aqui. Ele é uma linha da mesma tabela, com a origem `bloqueio`, um código e as datas, sem hóspedes nem preço. A mesma restrição recusa um bloqueio em cima de uma reserva e uma reserva em cima de um bloqueio. `test_bloqueios_e_pedidos_no_mesmo_instante_so_um_consegue` disputa as mesmas noites com 25 de cada, e só um passa.
 
 Sobra uma janela que o iCal não permite fechar. O Airbnb pode vender uma noite entre duas sincronizações, que acontecem a cada 15 minutos. Por isso o pedido só segura as datas, e quem confirma é a anfitriã.
 
@@ -50,6 +52,8 @@ A pré-reserva vale 30 minutos. As leituras comparam `expira_em` com o relógio,
 A restrição de exclusão não pode usar `now()`. Por isso, toda escrita em um chalé antes marca como `expirada` as pré-reservas vencidas dele, na mesma transação. Uma versão anterior tinha uma varredura por minuto. Ela saiu porque removê-la não mudava nada que alguém pudesse perceber.
 
 A primeira versão só marcava as vencidas ao criar um pedido, e não ao confirmar. Dois pedidos vencidos nas mesmas datas mostraram o defeito: as datas apareciam livres, e a confirmação do primeiro recebia 409 por causa do segundo. `test_pedido_expirado_volta_mesmo_se_outro_tambem_venceu_nas_mesmas_datas` cobre esse caso.
+
+A lista da anfitriã mostra os pedidos vencidos, porque o sinal costuma chegar depois dos 30 minutos. Ela ainda pode confirmar se ninguém pegou as datas.
 
 ## Depois de um reinício do banco, todas as conexões são trocadas
 
@@ -86,6 +90,5 @@ O PHP atual responde no mesmo endereço do site. A API vai ficar em um subdomín
 ## O que ficou de fora
 
 - **Eventos recorrentes.** A API não expande `RRULE` nem `DURATION` do iCal, assim como o PHP atual. Uma reserva recorrente no Google conta só na primeira data.
-- **Tela da anfitriã.** Ela confirma ou cancela pelo código que chega no WhatsApp. Não há listagem de pedidos.
 - **Preços no banco.** A tabela é uma cópia da que o site publica. Quando ela mudar lá, rode `scripts/extrair_do_site.py`.
 - **Ferramenta de migração.** O esquema é um arquivo só, aplicado quando a API inicia. A primeira mudança depois de publicar pede um `002_*.sql` ou uma ferramenta como o Alembic.

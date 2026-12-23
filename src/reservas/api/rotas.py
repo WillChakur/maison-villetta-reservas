@@ -13,6 +13,7 @@ from reservas.api.esquemas import (
     Disponibilidade,
     Erro,
     LinhaDaCotacao,
+    NovoBloqueio,
     NovoPedido,
     PedidoCriado,
     PedidoDaAnfitria,
@@ -23,7 +24,12 @@ from reservas.config import Config
 from reservas.dominio.chales import Chale
 from reservas.dominio.datas import DIAS_DE_AGENDA, Estadia, Relogio
 from reservas.dominio.ical import gerar_calendario
-from reservas.dominio.pedidos import Pedido, link_do_whatsapp, validar_estadia
+from reservas.dominio.pedidos import (
+    Pedido,
+    link_do_whatsapp,
+    validar_estadia,
+    validar_periodo,
+)
 from reservas.dominio.precos import Cotacao, TabelaDePrecos, calcular_estadia
 from reservas.limites import LimitePorVisitante
 from reservas.repositorio import Repositorio
@@ -105,10 +111,10 @@ def _erros(*status: int) -> dict[int | str, dict[str, Any]]:
 
 publicas = APIRouter()
 da_anfitria = APIRouter(
-    prefix="/api/v1/admin/pedidos",
+    prefix="/api/v1/admin",
     tags=["Anfitriã"],
     dependencies=[Depends(_exigir_anfitria)],
-    responses=_erros(401, 404, 409, 503),
+    responses=_erros(401, 503),
 )
 
 
@@ -175,13 +181,42 @@ async def criar_pedido(novo: NovoPedido, servicos: ServicosDaApi) -> PedidoCriad
     )
 
 
-@da_anfitria.post("/{codigo}/confirmar", summary="Confirma o pedido depois do sinal")
+@da_anfitria.get("/pedidos", summary="Pedidos, reservas diretas e bloqueios que ainda valem")
+async def listar_pedidos(servicos: ServicosDaApi) -> list[PedidoDaAnfitria]:
+    """Ficam de fora os cancelados e as estadias que já terminaram.
+
+    Um pedido que passou dos 30 minutos aparece como expirado e ainda pode ser confirmado.
+    """
+    return [_montar_pedido(pedido) for pedido in await servicos.repositorio.listar()]
+
+
+@da_anfitria.post(
+    "/bloqueios",
+    summary="Fecha datas sem hóspede",
+    status_code=201,
+    responses=_erros(400, 409, 422),
+)
+async def bloquear(novo: NovoBloqueio, servicos: ServicosDaApi) -> PedidoDaAnfitria:
+    """Não exige estadia mínima. Para liberar as datas, cancele o bloqueio pelo código."""
+    periodo = validar_periodo(novo.entrada, novo.saida, servicos.relogio().date())
+    return _montar_pedido(await servicos.repositorio.bloquear(novo.chale, periodo))
+
+
+@da_anfitria.post(
+    "/pedidos/{codigo}/confirmar",
+    summary="Confirma o pedido depois do sinal",
+    responses=_erros(404, 409),
+)
 async def confirmar(codigo: str, servicos: ServicosDaApi) -> PedidoDaAnfitria:
     """Pode repetir sem efeito. Um pedido expirado volta a valer se as datas continuam livres."""
     return _montar_pedido(await servicos.repositorio.confirmar(codigo))
 
 
-@da_anfitria.post("/{codigo}/cancelar", summary="Cancela o pedido e libera as datas")
+@da_anfitria.post(
+    "/pedidos/{codigo}/cancelar",
+    summary="Cancela o pedido ou o bloqueio e libera as datas",
+    responses=_erros(404),
+)
 async def cancelar(codigo: str, servicos: ServicosDaApi) -> PedidoDaAnfitria:
     """Pode repetir sem efeito. Um pedido cancelado não volta."""
     return _montar_pedido(await servicos.repositorio.cancelar(codigo))
@@ -190,12 +225,12 @@ async def cancelar(codigo: str, servicos: ServicosDaApi) -> PedidoDaAnfitria:
 @publicas.get(
     "/calendarios/{chale}/{token}.ics",
     tags=["Airbnb"],
-    summary="Reservas diretas confirmadas, em iCal",
+    summary="Reservas diretas confirmadas e bloqueios, em iCal",
     response_class=Response,
     responses={200: {"content": {"text/calendar": {}}}, **_erros(404, 503)},
 )
 async def calendario(chale: str, token: str, servicos: ServicosDaApi) -> Response:
-    """O Airbnb importa este link para bloquear as datas das reservas diretas."""
+    """O Airbnb importa este link para fechar as mesmas datas."""
     if not _tokens_iguais(token, servicos.config.tokens_ics.get(chale, "")):
         raise ErroDaApi(404, "nao_encontrado", "Calendário não encontrado.")
     reservas = await servicos.repositorio.reservas_para_exportar(Chale(chale))
@@ -277,6 +312,7 @@ def _montar_cotacao(
 def _montar_pedido(pedido: Pedido) -> PedidoDaAnfitria:
     return PedidoDaAnfitria(
         codigo=pedido.codigo,
+        origem=pedido.origem,
         estado=pedido.estado,
         chale=pedido.chale,
         entrada=pedido.estadia.entrada,

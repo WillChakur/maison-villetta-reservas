@@ -382,6 +382,17 @@ class TestAnfitria:
         assert (await administrar(api, perdeu, "confirmar")).status_code == 409
         assert (await administrar(api, ganhou, "confirmar")).status_code == 200
 
+    async def test_pedido_expirado_volta_mesmo_se_outro_tambem_venceu_nas_mesmas_datas(
+        self, api: Cliente, relogio: Relogio
+    ) -> None:
+        primeiro = (await pedir(api)).json()["codigo"]
+        relogio.avancar(minutes=31)
+        await pedir(api)
+        relogio.avancar(minutes=31)
+        assert await ocupado(api) == []
+
+        assert (await administrar(api, primeiro, "confirmar")).status_code == 200
+
     async def test_nao_confirma_se_o_airbnb_vendeu_as_datas_antes_do_sinal(
         self, abrir_api: AbrirApi, com_airbnb: Config, importar: Any
     ) -> None:

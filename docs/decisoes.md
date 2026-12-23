@@ -47,7 +47,9 @@ O leitor de iCal segue as regras do `disponibilidade.php` que está no ar. `scri
 
 A pré-reserva vale 30 minutos. As leituras comparam `expira_em` com o relógio, e as datas voltam a ficar livres no segundo seguinte.
 
-A restrição de exclusão não pode usar `now()`. Por isso, quem cria um pedido antes marca como `expirada` as pré-reservas vencidas daquele chalé, na mesma transação. Uma versão anterior tinha uma varredura por minuto. Ela saiu porque removê-la não mudava nada que alguém pudesse perceber.
+A restrição de exclusão não pode usar `now()`. Por isso, toda escrita em um chalé antes marca como `expirada` as pré-reservas vencidas dele, na mesma transação. Uma versão anterior tinha uma varredura por minuto. Ela saiu porque removê-la não mudava nada que alguém pudesse perceber.
+
+A primeira versão só marcava as vencidas ao criar um pedido, e não ao confirmar. Dois pedidos vencidos nas mesmas datas mostraram o defeito: as datas apareciam livres, e a confirmação do primeiro recebia 409 por causa do segundo. `test_pedido_expirado_volta_mesmo_se_outro_tambem_venceu_nas_mesmas_datas` cobre esse caso.
 
 ## Depois de um reinício do banco, todas as conexões são trocadas
 

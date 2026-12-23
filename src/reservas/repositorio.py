@@ -84,7 +84,6 @@ class Repositorio:
     ) -> Pedido:
         agora = self._relogio()
         async with self._agenda_travada(chale) as conexao:
-            await self._expirar_vencidos(conexao, chale)
             await self._recusar_se_ocupada_por_externa(conexao, chale, estadia)
             for _ in range(TENTATIVAS_DE_CODIGO):
                 try:
@@ -237,25 +236,26 @@ class Repositorio:
 
     @asynccontextmanager
     async def _agenda_travada(self, chale: Chale) -> AsyncIterator[Conexao]:
-        """Transação com uma escrita de reserva direta por vez em cada chalé.
+        """Transação com uma escrita por vez em cada chalé, sem pedidos vencidos no caminho.
 
         A restrição de exclusão sozinha já impede a sobreposição. Mas inserções simultâneas esperam
         umas pelas outras dentro dela, e o PostgreSQL as derruba por deadlock, uma por segundo.
+
+        Ela também não olha o relógio: um pedido vencido segura as datas até mudar de estado.
         """
         async with self._pool.connection() as conexao, conexao.transaction():
             await conexao.execute(
                 "SELECT pg_advisory_xact_lock(hashtext('agenda'), hashtext(%s))", [chale]
             )
+            await conexao.execute(
+                """
+                UPDATE ocupacoes
+                SET estado = 'expirada', expira_em = NULL, atualizado_em = %(agora)s
+                WHERE chale = %(chale)s AND estado = 'aguardando_sinal' AND expira_em <= %(agora)s
+                """,
+                {"chale": chale, "agora": self._relogio()},
+            )
             yield conexao
-
-    async def _expirar_vencidos(self, conexao: Conexao, chale: Chale) -> None:
-        await conexao.execute(
-            """
-            UPDATE ocupacoes SET estado = 'expirada', expira_em = NULL, atualizado_em = %(agora)s
-            WHERE chale = %(chale)s AND estado = 'aguardando_sinal' AND expira_em <= %(agora)s
-            """,
-            {"chale": chale, "agora": self._relogio()},
-        )
 
     async def _recusar_se_ocupada_por_externa(
         self, conexao: Conexao, chale: Chale, estadia: Estadia

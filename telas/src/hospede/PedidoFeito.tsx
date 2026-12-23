@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { CHALES } from "../chales.ts";
 import { contar, diaCurto, hora } from "../datas.ts";
+import { SENHA_DA_DEMONSTRACAO } from "../demonstracao.tsx";
 import { reais } from "../dinheiro.ts";
 import { Mensagem } from "./Mensagem.tsx";
 import type { PedidoGuardado } from "./pedidoGuardado.ts";
@@ -34,6 +35,11 @@ export function PedidoFeito({ pedido, aoRecomecar }: Props) {
         quando ele chega.
       </p>
       <Mensagem link={pedido.link} />
+      {SENHA_DA_DEMONSTRACAO && (
+        <a className="botao" href="/painel/">
+          Ver o pedido no painel da anfitriã
+        </a>
+      )}
 
       <h2>Seu pedido</h2>
       <dl className="preco">

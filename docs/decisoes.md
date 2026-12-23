@@ -103,6 +103,24 @@ O preço dessa escolha é que **Sair** só apaga o cookie do navegador. Uma cóp
 
 O servidor recebe só o resultado do `scrypt`, em `ADMIN_SENHA_SCRYPT`. Se alguém colar a própria senha ali, a API não inicia e não mostra o valor. São cinco tentativas por endereço a cada 15 minutos, contadas antes do `scrypt`, que gasta 16 MiB em cada uma.
 
+## A demonstração não divide o banco com a pousada
+
+Quem visita o projeto precisa poder confirmar, cancelar e bloquear sem medo. A demonstração em `infra/compose.demo.yml` é outra instalação, com banco, senha e endereço próprios. Um banco só para as duas teria três problemas:
+
+- A senha da demonstração aparece na tela. Qualquer pessoa cancelaria uma reserva de verdade.
+- A limpeza das 4h apaga todos os pedidos. Um filtro errado levaria os reais junto.
+- Um pedido de teste seguraria noites que um hóspede quer.
+
+Ela também não recebe nada real para vazar. O Compose dela não lê o `.env`, as agendas são inventadas e o número do WhatsApp usa o DDD 00, que não existe.
+
+A API é a mesma nos dois lugares e não sabe que está em uma demonstração. Só as telas mudam, e a escolha acontece quando a imagem é montada. A imagem da pousada não leva o aviso do topo, a senha nem a prévia da mensagem.
+
+O código que apaga os pedidos fica em `scripts/demonstracao.py`, fora da imagem da API, e se recusa a rodar em um banco que não se chame `demonstracao`. Ele grava os exemplos pelas mesmas funções que atendem os hóspedes, então a restrição do banco vale para eles também. Um reinício no meio da limpeza só faz ela começar de novo.
+
+Dois exemplos esperam o sinal até a próxima limpeza, e não por 30 minutos. Com o prazo normal, quase ninguém encontraria um pedido para confirmar. O pedido de quem visita vale os 30 minutos de sempre.
+
+O painel aberto a qualquer um tem um preço. Alguém pode bloquear todas as datas ou encher o disco com pedidos, e o servidor da demonstração sofre com isso. A pousada, em outro servidor, não.
+
 ## Os segredos não chegam ao log
 
 O link de uma agenda do Airbnb é secreto, porque quem o tem lê todas as reservas. O link que a API exporta também leva um token.

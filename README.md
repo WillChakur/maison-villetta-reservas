@@ -59,6 +59,12 @@ docker compose up -d --build --wait
 
 O ambiente local usa agendas inventadas e não precisa de `.env`. Se uma porta estiver ocupada, defina `PORTA_DAS_TELAS`, `PORTA_DA_API` ou `PORTA_DO_BANCO` com outro número.
 
+Para ver a demonstração, com seis pedidos prontos e a senha do painel na própria tela, suba a outra instalação. Ela abre em <http://localhost>:
+
+```sh
+docker compose -f infra/compose.demo.yml up -d --build --wait
+```
+
 Para percorrer uma reserva inteira, da cotação ao cancelamento:
 
 ```sh
@@ -74,14 +80,16 @@ docker compose run --rm testes mypy
 docker compose run --rm testes
 docker compose run --rm testes-das-telas npm run verificar
 docker compose run --rm testes-das-telas
+docker compose -f infra/compose.demo.yml run --rm testes-das-telas
 ```
 
-O último comando abre as telas em um Chromium e faz pedidos de verdade no ambiente local. A API aceita 10 pedidos e 5 senhas por visitante a cada 15 minutos. Para repetir antes disso, zere a contagem com `docker compose restart api`.
+Os dois últimos comandos abrem as telas em um Chromium e fazem pedidos de verdade, um no ambiente local e outro na demonstração. A API aceita 10 pedidos e 5 senhas por visitante a cada 15 minutos. Para repetir antes disso, zere a contagem com `docker compose restart api`.
 
-Para encerrar e apagar o banco local, o que também resolve um erro de esquema depois de atualizar o projeto:
+Para encerrar e apagar os dois bancos, o que também resolve um erro de esquema depois de atualizar o projeto:
 
 ```sh
 docker compose down -v
+docker compose -f infra/compose.demo.yml down -v
 ```
 
 ## Rotas
@@ -109,6 +117,7 @@ docker compose down -v
 - **Os tipos das telas saem da API.** Se um campo mudar no Python, a compilação das telas falha.
 - **A sessão da anfitriã fica em um cookie que o JavaScript não lê.** O servidor guarda só o resultado do `scrypt` da senha.
 - **Repetir uma confirmação é seguro.** Dois toques, uma conexão que caiu ou um segundo aparelho chegam ao mesmo resultado.
+- **A demonstração é outra instalação.** Ela tem banco e senha próprios, não lê o `.env` da pousada e recomeça toda madrugada.
 - **Nenhum dado pessoal entra no banco.** Nomes e telefones ficam no WhatsApp e nas agendas de origem.
 
 [O registro de decisões](docs/decisoes.md) explica cada uma, com o experimento que a sustenta e o que ficou de fora.
@@ -127,15 +136,15 @@ telas/
   testes/           testes em um navegador de verdade
 sql/                esquema do banco
 dados/precos.json   tabela de preços copiada do site
-scripts/            roteiro, medições e comparações com o site
+scripts/            roteiro, medições, comparações com o site e dados de exemplo
 tests/              testes contra um PostgreSQL de verdade
-infra/              Caddy e Compose de produção
+infra/              Caddy e Compose da pousada e da demonstração
 docs/               decisões, medições e publicação
 ```
 
 ## Situação do projeto
 
-A API, a tela do hóspede e o painel estão prontos para publicar e ainda não estão em produção. O site continua com o PHP. Faltam o servidor com o domínio, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os três passos.
+A API, a tela do hóspede, o painel e a demonstração estão prontos para publicar e ainda não estão no ar. O site continua com o PHP. Para a pousada usar o sistema, faltam o servidor com o domínio, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os passos.
 
 ## Uso de IA
 

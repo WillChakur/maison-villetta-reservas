@@ -32,7 +32,10 @@ COPY telas ./
 COPY --from=contrato /contrato.json ./
 RUN npm run tipos
 ARG WHATSAPP_NUMERO
-RUN VITE_WHATSAPP_NUMERO="$WHATSAPP_NUMERO" npm run build
+# Só o infra/compose.demo.yml preenche. Com ela, as telas mostram a senha e não abrem o WhatsApp.
+ARG SENHA_DA_DEMONSTRACAO
+RUN VITE_WHATSAPP_NUMERO="$WHATSAPP_NUMERO" \
+    VITE_SENHA_DA_DEMONSTRACAO="$SENHA_DA_DEMONSTRACAO" npm run build
 
 
 FROM caddy:2-alpine AS web

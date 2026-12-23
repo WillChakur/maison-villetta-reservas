@@ -1,0 +1,110 @@
+# Demonstração pública: agendas e pedidos inventados, em um banco só dela.
+#   docker compose -f infra/compose.demo.yml up -d --build --wait
+# Ela não lê o .env da pousada. O endereço público vai em infra/.env, na variável DOMINIO.
+
+name: reservas-demonstracao
+
+# O DDD 00 não existe, então este número não é de ninguém.
+x-numero: &numero "5500900000000"
+
+services:
+  db:
+    image: postgres:18-alpine
+    restart: unless-stopped
+    environment:
+      # Senha pública: só os serviços deste arquivo alcançam o banco, e nada nele é real.
+      POSTGRES_USER: demonstracao
+      POSTGRES_PASSWORD: demonstracao
+      POSTGRES_DB: demonstracao
+    volumes:
+      - dados_postgres:/var/lib/postgresql
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U demonstracao -d demonstracao"]
+      interval: 5s
+      timeout: 5s
+      retries: 12
+
+  api:
+    build: ..
+    restart: unless-stopped
+    depends_on:
+      db:
+        condition: service_healthy
+      agendas-de-exemplo:
+        condition: service_started
+    environment:
+      DATABASE_URL: &banco postgresql://demonstracao:demonstracao@db:5432/demonstracao
+      # Só o Caddy alcança esta porta, e ele descarta o X-Forwarded-For que vem de fora.
+      FORWARDED_ALLOW_IPS: "*"
+      WHATSAPP_NUMERO: *numero
+      # O scrypt de SENHA_DA_DEMONSTRACAO, que a tela de login mostra.
+      ADMIN_SENHA_SCRYPT: 4386572d3a71f699562d8db3c4fe4b01:8ed198bd6f395fda175d540839820b9a0eb7e3f53b260c175e8756c50491bafc999be03b1183eef5a4b7dfc69c91711b7bb0eaff729ce537d217b808e3de85d2
+      ICAL_MAISON_AIRBNB: http://agendas-de-exemplo:8001/maison/airbnb.ics
+      ICAL_MAISON_GOOGLE: http://agendas-de-exemplo:8001/maison/google.ics
+      ICAL_VILLETTA_AIRBNB: http://agendas-de-exemplo:8001/villetta/airbnb.ics
+      ICAL_PIEMONT_AIRBNB: http://agendas-de-exemplo:8001/piemont/airbnb.ics
+
+  agendas-de-exemplo:
+    image: python:3.13-slim
+    restart: unless-stopped
+    command: ["python", "-u", "/app/agendas_de_exemplo.py"]
+    init: true
+    volumes:
+      - ../scripts/agendas_de_exemplo.py:/app/agendas_de_exemplo.py:ro
+
+  # Recomeça ao iniciar e toda madrugada. Para limpar antes, reinicie este serviço.
+  pedidos-de-exemplo:
+    build: ..
+    restart: unless-stopped
+    command: ["python", "demonstracao.py"]
+    init: true
+    depends_on:
+      api:
+        condition: service_healthy
+    environment:
+      DATABASE_URL: *banco
+    volumes:
+      - ../scripts/demonstracao.py:/app/demonstracao.py:ro
+    healthcheck:
+      test: ["CMD", "test", "-e", "/tmp/exemplos-prontos"]
+      start_period: 30s
+      start_interval: 1s
+      interval: 5m
+
+  caddy:
+    build:
+      context: ..
+      target: web
+      args: &telas
+        WHATSAPP_NUMERO: *numero
+        SENHA_DA_DEMONSTRACAO: demonstracao
+    restart: unless-stopped
+    depends_on:
+      - api
+    environment:
+      DOMINIO: ${DOMINIO:-http://localhost}
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    volumes:
+      - dados_caddy:/data
+
+  testes-das-telas:
+    profiles: [testes]
+    build:
+      context: ..
+      target: testes-das-telas
+      args: *telas
+    command: ["npx", "playwright", "test", "--config", "demonstracao.config.ts"]
+    # O navegador abre http://localhost, onde ele aceita o cookie Secure sem HTTPS.
+    network_mode: service:caddy
+    # O Chromium usa a memória compartilhada, e os 64 MB do padrão do Docker são poucos.
+    shm_size: 1gb
+    depends_on:
+      pedidos-de-exemplo:
+        condition: service_healthy
+
+volumes:
+  dados_postgres:
+  dados_caddy:

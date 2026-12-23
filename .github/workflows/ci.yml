@@ -30,3 +30,12 @@ jobs:
       - run: docker compose run --rm testes-das-telas
       - if: failure()
         run: docker compose logs
+
+  demonstracao:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - run: docker compose -f infra/compose.demo.yml up -d --build --wait
+      - run: docker compose -f infra/compose.demo.yml run --rm testes-das-telas
+      - if: failure()
+        run: docker compose -f infra/compose.demo.yml logs

@@ -14,7 +14,10 @@ export default defineConfig({
     trace: "retain-on-failure",
   },
   projects: [
-    { name: "hospede", testIgnore: ["**/login.spec.ts", "**/painel.spec.ts"] },
+    {
+      name: "hospede",
+      testIgnore: ["**/login.spec.ts", "**/painel.spec.ts", "**/demonstracao.spec.ts"],
+    },
     { name: "login", testMatch: "**/login.spec.ts" },
     {
       name: "painel",

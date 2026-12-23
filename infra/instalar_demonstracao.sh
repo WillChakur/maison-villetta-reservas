@@ -8,6 +8,15 @@ set -eu
 PASTA=/opt/reservas
 REPOSITORIO=https://github.com/WillChakur/maison-villetta-reservas.git
 
+# Montar as telas chega a 640 MB, e em um servidor de 1 GB sobram menos de 600.
+if [ -z "$(swapon --show)" ]; then
+	fallocate -l 1G /swapfile
+	chmod 600 /swapfile
+	mkswap /swapfile
+	swapon /swapfile
+	echo "/swapfile none swap sw 0 0" >> /etc/fstab
+fi
+
 # Um servidor recém-criado se atualiza sozinho nos primeiros minutos e segura o apt.
 export DEBIAN_FRONTEND=noninteractive
 apt-get -o DPkg::Lock::Timeout=300 -q update

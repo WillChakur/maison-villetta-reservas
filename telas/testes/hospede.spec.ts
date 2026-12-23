@@ -84,6 +84,27 @@ test("o foco acompanha o calendário na volta a um mês já visitado", async ({ 
   await expect(dia(page, mesQueVem)).toBeFocused();
 });
 
+test("a estadia pode atravessar a virada do mês", async ({ page }) => {
+  const virada = somarMeses(hoje(), 2);
+  const [entrada, saida] = [somarDias(virada, -2), somarDias(virada, 1)];
+  const json: Esquemas["AgendaLigada"] = {
+    chale: "maison",
+    agenda: true,
+    atualizadoEm: new Date().toISOString(),
+    ocupado: [],
+  };
+  await page.route("**/api/v1/disponibilidade*", (rota) => rota.fulfill({ json }));
+  // O preço fica calculando: aqui só interessa o calendário.
+  await page.route("**/api/v1/cotacao*", () => {});
+  await page.goto("/");
+  await escolherDatas(page, entrada, saida);
+
+  await expect(page.getByText("São 3 noites")).toBeVisible();
+  await expect(dia(page, virada)).toHaveAttribute("data-papel", "meio");
+  await page.getByRole("button", { name: "Mês anterior" }).click();
+  await expect(dia(page, entrada)).toHaveAttribute("data-papel", "entrada");
+});
+
 test("duas abas disputam as mesmas datas, e a que perde volta ao calendário atualizado", async ({
   context,
   request,

@@ -9,7 +9,7 @@ const MEIO_MINUTO = 30_000;
 const TEMPO_DE_REACAO = 700;
 
 async function pedir(page: Page, chale: Esquemas["Chale"]) {
-  const datas = await noitesLivres(page.request, chale, 130);
+  const datas = await noitesLivres(page.request, chale);
   const resposta = await page.request.post("/api/v1/pedidos", {
     data: { chale, ...datas, pessoas: 2 },
   });
@@ -52,7 +52,7 @@ const botao = (page: Page, nome: string) => page.getByRole("button", { name: nom
 test("o pedido feito na tela do hóspede aparece sozinho no painel", async ({ page, context }) => {
   await abrirPainel(page);
   const hospede = await context.newPage();
-  const { entrada, saida } = await noitesLivres(page.request, "maison", 130);
+  const { entrada, saida } = await noitesLivres(page.request, "maison");
   await hospede.goto("/");
   await escolherDatas(hospede, entrada, saida);
   await hospede.getByRole("button", { name: "Guardar as datas" }).click();
@@ -136,14 +136,14 @@ test("cancelar pergunta antes, e só o sim cancela", async ({ page }) => {
   await expect(page.getByRole("alert")).toHaveText(`Pedido ${codigo} cancelado.`);
   await expect(page.getByRole("alert")).toBeFocused();
   await expect(esperando).toBeHidden();
-  expect(await noitesLivres(page.request, "piemont", 130)).toEqual({ entrada, saida });
+  expect(await noitesLivres(page.request, "piemont")).toEqual({ entrada, saida });
 });
 
 test("as datas bloqueadas no calendário somem para o hóspede e voltam ao liberar", async ({
   page,
   context,
 }) => {
-  const { entrada } = await noitesLivres(page.request, "villetta", 130);
+  const { entrada } = await noitesLivres(page.request, "villetta");
   const saida = somarDias(entrada, 2);
   await abrirPainel(page);
   await page.getByRole("radio", { name: "Villetta" }).check();

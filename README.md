@@ -150,4 +150,4 @@ A demonstração está no ar, em um servidor da AWS em São Paulo. A pousada ain
 
 ## Uso de IA
 
-O Claude Code, da Anthropic, escreveu o código, os testes e a documentação deste repositório em dezembro de 2026, a partir da especificação do projeto de William Chakur. A versão escrita à mão está em outro repositório.
+O Claude Code, da Anthropic, escreveu o código, os testes e a documentação deste repositório em dezembro de 2026, a partir da especificação do projeto de William Chakur. Uma versão escrita à mão está no começo, em outro repositório.

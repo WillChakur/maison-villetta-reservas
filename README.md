@@ -35,13 +35,13 @@ flowchart LR
 
 | O que foi testado | Resultado |
 | --- | --- |
-| 50 pedidos simultâneos pelas mesmas noites | 1 aceito e 49 recusados em todas as 10 disputas, em até 383 ms |
+| 50 pedidos simultâneos pelas mesmas noites | 1 aceito e 49 recusados em todas as 10 disputas, em até 409 ms |
 | Noites ocupadas, comparadas com o PHP que está em produção | Nenhuma diferença em 900 agendas sorteadas |
 | Preços, comparados com o JavaScript do site | Nenhuma diferença em 9.966 cotações |
-| Sincronizar 3 agendas com 200 reservas cada | 47 ms, sem contar a rede |
+| Sincronizar 3 agendas com 200 reservas cada | 61 ms, sem contar a rede |
 | JavaScript que a tela do hóspede baixa, comprimido | 80 kB |
-| Consultar a disponibilidade, uma visita por vez | 2,8 ms na mediana |
-| Consultar a disponibilidade, 30 conexões sem pausa | 555 respostas por segundo, nenhum erro |
+| Consultar a disponibilidade, uma visita por vez | 3,0 ms na mediana |
+| Consultar a disponibilidade, 30 conexões sem pausa | 550 respostas por segundo, nenhum erro |
 
 [As medições](docs/medicoes.md) trazem a máquina, os comandos para repetir e as metas que não foram atingidas.
 

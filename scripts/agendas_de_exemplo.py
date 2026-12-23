@@ -1,4 +1,4 @@
-"""Serve agendas inventadas no formato do Airbnb e do Google, com datas a partir de hoje.
+"""Serve agendas inventadas do Airbnb, do Booking e do Google, com datas a partir de hoje.
 
 O compose.yaml usa este servidor para a API ter o que sincronizar sem nenhum link real.
 """
@@ -7,6 +7,7 @@ from datetime import date, timedelta
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
 AIRBNB = "-//Airbnb Inc//Hosting Calendar 1.0//EN"
+BOOKING = "-//admin.booking.com//Exemplo//EN"
 GOOGLE = "-//Google Inc//Google Calendar 70.9054//EN"
 
 # (dias a partir de hoje, noites, nome do evento)
@@ -22,6 +23,7 @@ AGENDAS = {
     ),
     "/maison/google.ics": (GOOGLE, [(12, 2, "Reserva direta"), (40, 2, "Mesma estadia")]),
     "/villetta/airbnb.ics": (AIRBNB, [(1, 4, "Reserved"), (30, 7, "Reserved")]),
+    "/villetta/booking.ics": (BOOKING, [(21, 5, "CLOSED - Not available")]),
     "/piemont/airbnb.ics": (AIRBNB, [(9, 2, "Reserved")]),
 }
 

@@ -2,7 +2,7 @@
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido e bloqueia datas em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb e o Google Agenda.
+Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido e bloqueia datas em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb, o Booking e o Google Agenda.
 
 [Abra a demonstração](https://reservas.nuvistudio.com.br), faça um pedido como hóspede e confirme no [painel da anfitriã](https://reservas.nuvistudio.com.br/painel/), que mostra a senha na própria tela. Os dados são inventados e recomeçam às 4h.
 
@@ -23,7 +23,7 @@ Este sistema guarda as reservas no PostgreSQL, calcula o preço no servidor e se
 flowchart LR
     hospede[Tela do hóspede] -- consulta, cota e pede --> api[API em FastAPI]
     anfitria[Painel da anfitriã] -- confirma, cancela e bloqueia --> api
-    agendas[Airbnb e Google Agenda] -- iCal a cada 15 min --> api
+    agendas[Airbnb, Booking e Google Agenda] -- iCal a cada 15 min --> api
     api <--> banco[(PostgreSQL 18)]
     api -- iCal das reservas diretas --> airbnb[Airbnb]
 ```

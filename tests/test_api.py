@@ -12,7 +12,7 @@ import pytest
 from psycopg import sql
 from psycopg.conninfo import make_conninfo
 
-from reservas.config import Config
+from reservas.config import Config, Fonte
 from reservas.db import Pool
 from reservas.dominio.chales import Chale
 from reservas.dominio.datas import Estadia
@@ -22,6 +22,7 @@ from reservas.sessao import abrir_sessao, resumir_senha
 from tests.conftest import (
     ANFITRIA,
     FONTE_AIRBNB,
+    FONTE_BOOKING,
     FONTE_GOOGLE,
     RESUMO_DA_SENHA,
     SENHA,
@@ -265,12 +266,14 @@ class TestPedido:
         assert resposta.status_code == 409
         assert resposta.json()["codigo"] == "datas_ocupadas"
 
-    async def test_nao_reserva_por_cima_do_airbnb(
-        self, abrir_api: AbrirApi, com_airbnb: Config, importar: Any
+    @pytest.mark.parametrize("fonte", [FONTE_AIRBNB, FONTE_BOOKING], ids=["airbnb", "booking"])
+    async def test_nao_reserva_uma_noite_vendida_em_outro_canal(
+        self, abrir_api: AbrirApi, config: Config, pool: Pool, relogio: Relogio, fonte: Fonte
     ) -> None:
-        await importar(("2027-01-16", "2027-01-17"))
+        vendida = EventoExterno("1", Estadia(date(2027, 1, 16), date(2027, 1, 17)))
+        await Repositorio(pool, relogio, [fonte]).gravar_calendario(fonte, [vendida])
 
-        async with abrir_api(com_airbnb, sem_agendas()) as api:
+        async with abrir_api(dataclasses.replace(config, fontes=(fonte,)), sem_agendas()) as api:
             assert (await pedir(api)).status_code == 409
             assert (await pedir(api, chale="villetta")).status_code == 201
 

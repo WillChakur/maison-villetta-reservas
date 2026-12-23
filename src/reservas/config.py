@@ -54,7 +54,7 @@ class Config:
             fontes=tuple(
                 Fonte(chale, origem, url)
                 for chale in Chale
-                for origem in (Origem.AIRBNB, Origem.GOOGLE)
+                for origem in (Origem.AIRBNB, Origem.BOOKING, Origem.GOOGLE)
                 if (url := ambiente.get(f"ICAL_{chale.name}_{origem.name}", ""))
             ),
             origens_permitidas=tuple(ambiente.get("ORIGENS_PERMITIDAS", "").split()),

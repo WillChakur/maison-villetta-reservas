@@ -16,7 +16,7 @@ O teste `test_50_pedidos_pelas_mesmas_noites_so_um_consegue` faz 20 disputas de 
 
 A primeira versão do esquema proibia sobreposição entre todas as origens. Ela quebrava em um caso comum, quando a anfitriã anota no Google Agenda uma estadia que a API já confirmou. O banco recusava o evento e a sincronização daquela agenda inteira falhava.
 
-Uma reserva do Airbnb ou do Google já aconteceu. Recusar o registro não desfaz a reserva, só esconde o conflito. Por isso as externas entram sempre, mesmo sobrepostas. A API confere a agenda externa quando o hóspede pede e de novo quando a anfitriã confirma.
+Uma reserva do Airbnb, do Booking ou do Google já aconteceu. Recusar o registro não desfaz a reserva, só esconde o conflito. Por isso as externas entram sempre, mesmo sobrepostas. A API confere a agenda externa quando o hóspede pede e de novo quando a anfitriã confirma.
 
 Um bloqueio também nasce aqui. Ele é uma linha da mesma tabela, com a origem `bloqueio`, um código e as datas, sem hóspedes nem preço. A mesma restrição recusa um bloqueio em cima de uma reserva e uma reserva em cima de um bloqueio. `test_bloqueios_e_pedidos_no_mesmo_instante_so_um_consegue` disputa as mesmas noites com 25 de cada, e só um passa.
 
@@ -50,6 +50,14 @@ O caminho que parece certo é `Decimal` com `ROUND_HALF_UP`, e ele diverge do na
 - Quando uma agenda passa uma hora sem sincronizar, `/healthz` devolve 503.
 
 O leitor de iCal segue as regras do `disponibilidade.php` que está no ar. `scripts/comparar_com_php.py` sorteia calendários e entrega os mesmos arquivos ao PHP e à API. Em 900 agendas com 14.845 noites ocupadas, não houve nenhuma diferença.
+
+## No Booking, toda noite fechada conta como reserva
+
+O calendário do Airbnb dá nomes diferentes à reserva e ao bloqueio feito à mão, e o leitor conta só a reserva. O do Booking usa `CLOSED - Not available` nos dois, segundo [um projeto que lê esse arquivo](https://github.com/tykeal/homeassistant-rental-control/pull/863) e [um guia de sincronização](https://scin.es/en/resources/in-depth/sync-airbnb-booking-reservations-ical-channel-manager-email/). Não há como separar, então tudo conta como reserva, para errar do lado seguro.
+
+O preço é chamar de reserva do Booking uma noite que a pousada só fechou. A extranet deixa exportar só as reservas, e o [guia de publicação](publicacao.md) pede essa opção.
+
+Nenhum arquivo real do Booking passou por aqui ainda. O exemplo em `tests/fixtures/booking_reservas.ics` segue a descrição dessas fontes.
 
 ## Uma pré-reserva vencida some sem tarefa periódica
 
@@ -172,4 +180,4 @@ O nome é opcional e fica no navegador. A tela o junta à mensagem que a API dev
 - **Eventos recorrentes.** A API não expande `RRULE` nem `DURATION` do iCal, assim como o PHP atual. Uma reserva recorrente no Google conta só na primeira data.
 - **Preços no banco.** A tabela é uma cópia da que o site publica. Quando ela mudar lá, rode `scripts/extrair_do_site.py`.
 - **Repetir o pedido depois de uma queda.** Se a conexão cair entre a gravação e a resposta, a pré-reserva existe e o hóspede não vê o código. Uma nova tentativa recebe 409 por até 30 minutos. Uma chave de idempotência resolveria, e a tela já oferece o WhatsApp nesse caso.
-- **Ferramenta de migração.** O esquema é um arquivo só, aplicado quando a API inicia. A primeira mudança depois de publicar pede um `002_*.sql` ou uma ferramenta como o Alembic.
+- **Ferramenta de migração.** O esquema são arquivos SQL numerados, e a API aplica todos quando inicia. Por isso cada um precisa poder repetir. O primeiro que não puder, como uma conversão de dados, pede uma ferramenta como o Alembic.

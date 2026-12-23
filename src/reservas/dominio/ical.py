@@ -50,10 +50,11 @@ class _Propriedade:
 
 
 def ler_calendario(conteudo: bytes) -> list[EventoExterno]:
-    """As reservas de um calendário do Airbnb ou do Google.
+    """As reservas de um calendário do Airbnb, do Booking ou do Google.
 
     No Airbnb, bloqueio feito à mão não é reserva: a data continua aberta para reserva direta.
-    Qualquer outro nome de evento conta como reserva, para errar sempre do lado seguro.
+    O Booking dá o mesmo nome às duas coisas, então nele tudo conta. Qualquer outro nome de evento
+    também conta como reserva, para errar sempre do lado seguro.
     """
     if b"BEGIN:VCALENDAR" not in conteudo or b"END:VCALENDAR" not in conteudo:
         raise CalendarioInvalido("a resposta não é um calendário iCal completo")

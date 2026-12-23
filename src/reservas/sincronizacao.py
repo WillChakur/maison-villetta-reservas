@@ -1,4 +1,4 @@
-"""Traz as reservas do Airbnb e do Google para o banco.
+"""Traz as reservas do Airbnb, do Booking e do Google para o banco.
 
 Uma rodada avulsa: python -m reservas.sincronizacao
 """

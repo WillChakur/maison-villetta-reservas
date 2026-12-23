@@ -31,6 +31,7 @@ SENHA = "senha da anfitriã"
 RESUMO_DA_SENHA = resumir_senha(SENHA)
 TOKEN_ICS = "token-do-calendario"
 FONTE_AIRBNB = Fonte(Chale.MAISON, Origem.AIRBNB, "https://airbnb.test/maison.ics?t=SEGREDO")
+FONTE_BOOKING = Fonte(Chale.MAISON, Origem.BOOKING, "https://booking.test/maison.ics?t=SEGREDO")
 FONTE_GOOGLE = Fonte(Chale.MAISON, Origem.GOOGLE, "https://google.test/maison.ics?t=SEGREDO")
 
 

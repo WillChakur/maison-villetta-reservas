@@ -30,6 +30,13 @@ def test_airbnb_ignora_bloqueios_e_canceladas_e_conta_nome_desconhecido() -> Non
     }
 
 
+def test_booking_conta_tudo_porque_reserva_e_bloqueio_tem_o_mesmo_nome() -> None:
+    assert ler("booking_reservas.ics") == {
+        "reserva-1@booking.com": ("2027-01-20", "2027-01-23"),
+        "reserva-2@booking.com": ("2027-02-13", "2027-02-17"),
+    }
+
+
 def test_google_conta_todo_evento_e_nao_perde_ocorrencia_com_uid_repetido() -> None:
     assert ler("google_diretas.ics") == {
         "direta-1@google.com": ("2027-03-05", "2027-03-07"),

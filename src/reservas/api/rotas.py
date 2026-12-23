@@ -137,7 +137,7 @@ da_anfitria = APIRouter(
     responses=_erros(400, 503),
 )
 async def disponibilidade(chale: Chale, servicos: ServicosDaApi) -> AgendaLigada | AgendaDesligada:
-    """Junta as reservas do Airbnb, do Google e as diretas, e devolve só as datas."""
+    """Junta as reservas do Airbnb, do Booking, do Google e as diretas, e devolve só as datas."""
     sincronizacoes = await _exigir_agendas(servicos, chale)
     agora = servicos.relogio()
     hoje = agora.date()

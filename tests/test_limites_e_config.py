@@ -43,6 +43,7 @@ def test_config_le_tokens_e_fontes_de_cada_chale() -> None:
             "ICS_TOKEN_MAISON": "abc",
             "ICS_TOKEN_VILLETTA": "",
             "ICAL_MAISON_AIRBNB": "https://airbnb.test/1.ics",
+            "ICAL_MAISON_BOOKING": "https://booking.test/1.ics",
             "ICAL_PIEMONT_GOOGLE": "https://google.test/3.ics",
             "ICAL_PIEMONT_AIRBNB": "",
             "ORIGENS_PERMITIDAS": "https://a.test https://b.test",
@@ -52,6 +53,7 @@ def test_config_le_tokens_e_fontes_de_cada_chale() -> None:
     assert config.tokens_ics == {"maison": "abc"}
     assert [(fonte.chale, fonte.origem, fonte.url) for fonte in config.fontes] == [
         (Chale.MAISON, Origem.AIRBNB, "https://airbnb.test/1.ics"),
+        (Chale.MAISON, Origem.BOOKING, "https://booking.test/1.ics"),
         (Chale.PIEMONT, Origem.GOOGLE, "https://google.test/3.ics"),
     ]
     assert config.origens_permitidas == ("https://a.test", "https://b.test")

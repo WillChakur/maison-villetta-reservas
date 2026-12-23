@@ -19,6 +19,7 @@ LETRAS_DO_CODIGO = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 
 class Origem(StrEnum):
     AIRBNB = "airbnb"
+    BOOKING = "booking"
     GOOGLE = "google"
     DIRETA = "direta"
     BLOQUEIO = "bloqueio"

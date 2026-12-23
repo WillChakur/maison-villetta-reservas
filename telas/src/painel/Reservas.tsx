@@ -151,7 +151,7 @@ export function Reservas({ tela, ler }: { tela: TelaAberta; ler: () => Promise<v
         {cabecalho("confirmadas", confirmadas.length)}
         <p className="suave">
           {confirmadas.length === 0 && "Nenhuma reserva direta por enquanto. "}
-          As do Airbnb e do Google não aparecem aqui, só ocupam o calendário.
+          As do Airbnb, do Booking e do Google não aparecem aqui, só ocupam o calendário.
         </p>
         {cartoes(confirmadas)}
       </section>

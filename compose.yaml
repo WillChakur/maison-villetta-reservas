@@ -34,11 +34,15 @@ services:
       ICS_TOKEN_MAISON: ${ICS_TOKEN_MAISON:-token-local-maison}
       ICS_TOKEN_VILLETTA: ${ICS_TOKEN_VILLETTA:-token-local-villetta}
       ICS_TOKEN_PIEMONT: ${ICS_TOKEN_PIEMONT:-token-local-piemont}
+      APP_TOKEN: ${APP_TOKEN:-token-local-do-app}
       ICAL_MAISON_AIRBNB: ${ICAL_MAISON_AIRBNB-http://agendas-de-exemplo:8001/maison/airbnb.ics}
+      ICAL_MAISON_BOOKING: ${ICAL_MAISON_BOOKING-}
       ICAL_MAISON_GOOGLE: ${ICAL_MAISON_GOOGLE-http://agendas-de-exemplo:8001/maison/google.ics}
       ICAL_VILLETTA_AIRBNB: ${ICAL_VILLETTA_AIRBNB-http://agendas-de-exemplo:8001/villetta/airbnb.ics}
+      ICAL_VILLETTA_BOOKING: ${ICAL_VILLETTA_BOOKING-http://agendas-de-exemplo:8001/villetta/booking.ics}
       ICAL_VILLETTA_GOOGLE: ${ICAL_VILLETTA_GOOGLE-}
       ICAL_PIEMONT_AIRBNB: ${ICAL_PIEMONT_AIRBNB-http://agendas-de-exemplo:8001/piemont/airbnb.ics}
+      ICAL_PIEMONT_BOOKING: ${ICAL_PIEMONT_BOOKING-}
       ICAL_PIEMONT_GOOGLE: ${ICAL_PIEMONT_GOOGLE-}
     ports:
       - "127.0.0.1:${PORTA_DA_API:-8000}:8000"

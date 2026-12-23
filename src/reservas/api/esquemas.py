@@ -140,3 +140,15 @@ class SaudeDaFonte(_Modelo):
 class Saude(_Modelo):
     banco: Literal["ok", "fora do ar"]
     fontes: list[SaudeDaFonte]
+
+
+class OcupacaoDoChale(_Modelo):
+    chale: Chale
+    origem: Origem
+    entrada: date
+    saida: date
+
+
+class OcupacoesPorOrigem(_Modelo):
+    fontes: list[SaudeDaFonte]
+    ocupacoes: list[OcupacaoDoChale]

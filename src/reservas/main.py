@@ -96,7 +96,7 @@ def criar_app(
         title="API de reservas da Maison & Villetta",
         version="1.0.0",
         description="Disponibilidade, cotação e pré-reserva dos três chalés, "
-        "em sincronia com o Airbnb e o Google Agenda.",
+        "em sincronia com o Airbnb, o Booking e o Google Agenda.",
         lifespan=ciclo_de_vida,
         redoc_url=None,
     )

@@ -2,7 +2,7 @@
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido e bloqueia datas em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb e o Google Agenda.
+Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido e bloqueia datas em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb, o Booking e o Google Agenda.
 
 [Abra a demonstração](https://reservas.nuvistudio.com.br), faça um pedido como hóspede e confirme no [painel da anfitriã](https://reservas.nuvistudio.com.br/painel/), que mostra a senha na própria tela. Os dados são inventados e recomeçam às 4h.
 
@@ -15,7 +15,7 @@ O site da [Maison & Villetta](https://maisonvilleta.com.br) mostra as datas livr
 - Duas pessoas podem pedir as mesmas noites, porque o pedido não segura as datas.
 - O preço só existe no navegador, e o servidor não sabe o que o hóspede viu.
 
-Este sistema guarda as reservas no PostgreSQL, calcula o preço no servidor e segura as datas por 30 minutos depois do pedido. Ele também exporta as reservas diretas e os bloqueios em um calendário que o Airbnb importa.
+Este sistema guarda as reservas no PostgreSQL, calcula o preço no servidor e segura as datas por 30 minutos depois do pedido. Ele também exporta as reservas diretas e os bloqueios em um calendário que o Airbnb importa. Uma consulta protegida diz ao app da pousada por qual canal cada chalé foi ocupado.
 
 ## Como funciona
 
@@ -23,7 +23,8 @@ Este sistema guarda as reservas no PostgreSQL, calcula o preço no servidor e se
 flowchart LR
     hospede[Tela do hóspede] -- consulta, cota e pede --> api[API em FastAPI]
     anfitria[Painel da anfitriã] -- confirma, cancela e bloqueia --> api
-    agendas[Airbnb e Google Agenda] -- iCal a cada 15 min --> api
+    app[App da pousada] -- lê o canal de cada reserva --> api
+    agendas[Airbnb, Booking e Google Agenda] -- iCal a cada 15 min --> api
     api <--> banco[(PostgreSQL 18)]
     api -- iCal das reservas diretas --> airbnb[Airbnb]
 ```
@@ -107,6 +108,7 @@ docker compose -f infra/compose.demo.yml down -v
 | `POST /api/v1/admin/pedidos/{codigo}/confirmar` | Anfitriã | Confirma o pedido depois do sinal |
 | `POST /api/v1/admin/pedidos/{codigo}/cancelar` | Anfitriã | Cancela o pedido ou o bloqueio e libera as datas |
 | `POST /api/v1/admin/bloqueios` | Anfitriã | Fecha datas sem hóspede |
+| `GET /api/v1/ocupacoes` | App da pousada | Lista as reservas confirmadas e os bloqueios, com o canal de cada um |
 | `GET /calendarios/{chale}/{token}.ics` | Airbnb | Exporta as reservas diretas confirmadas e os bloqueios |
 | `GET /healthz` | Monitoramento | Mostra a situação do banco e de cada agenda |
 
@@ -146,7 +148,7 @@ docs/               decisões, medições e publicação
 
 ## Situação do projeto
 
-A demonstração está no ar, em um servidor da AWS em São Paulo. A pousada ainda não usa o sistema, e o site continua com o PHP. Para isso faltam um servidor só dela, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os passos.
+A demonstração está no ar, em um servidor da AWS em São Paulo. A pousada ainda não usa o sistema, o app dela ainda não consulta a API e o site continua com o PHP. Para isso faltam um servidor só dela, a comparação com as agendas reais, as telas novas no app e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os passos.
 
 ## Uso de IA
 

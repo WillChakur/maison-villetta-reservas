@@ -2,12 +2,19 @@
 
 import asyncio
 import itertools
+import secrets
+from collections.abc import Iterator
 from typing import Any
 
+import psycopg
 import pytest
+from psycopg import sql
+from psycopg.conninfo import make_conninfo
 from psycopg.errors import CheckViolation, ExclusionViolation
 
-from reservas.db import Pool, aplicar_esquema
+from reservas.config import PASTA_SQL
+from reservas.db import Pool, aplicar_esquema, criar_pool
+from tests.conftest import SERVIDOR
 
 pytestmark = pytest.mark.anyio
 
@@ -141,7 +148,7 @@ async def test_bloqueio_so_tem_codigo_e_datas(pool: Pool, colunas: dict[str, Any
         await inserir(pool, "maison", "2027-01-15", "2027-01-18", **(BLOQUEIO | colunas))
 
 
-async def test_so_o_airbnb_e_o_google_sao_fontes_de_calendario(pool: Pool) -> None:
+async def test_reserva_direta_e_bloqueio_nao_sao_fontes_de_calendario(pool: Pool) -> None:
     async with pool.connection() as conexao:
         for origem in ("direta", "bloqueio"):
             with pytest.raises(CheckViolation):
@@ -160,3 +167,31 @@ async def test_o_esquema_pode_ser_aplicado_de_novo_por_varias_instancias(pool: P
     async with pool.connection() as conexao:
         cursor = await conexao.execute("SELECT count(*) FROM ocupacoes")
         assert await cursor.fetchone() == (1,)
+
+
+@pytest.fixture
+def banco_sem_booking() -> Iterator[str]:
+    """Como o banco que já está no ar, criado quando só existia o 001."""
+    nome = sql.Identifier(f"teste_{secrets.token_hex(4)}")
+    url = make_conninfo(SERVIDOR, dbname=nome.as_string().strip('"'))
+    with psycopg.connect(SERVIDOR, autocommit=True) as servidor:
+        servidor.execute(sql.SQL("CREATE DATABASE {}").format(nome))
+        with psycopg.connect(url, autocommit=True) as conexao:
+            conexao.execute((PASTA_SQL / "001_esquema.sql").read_bytes())
+        yield url
+        servidor.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(nome))
+
+
+async def test_banco_de_antes_do_booking_passa_a_aceitar_a_agenda_dele(
+    banco_sem_booking: str,
+) -> None:
+    async with criar_pool(banco_sem_booking) as pool:
+        await aplicar_esquema(pool)
+
+        async with pool.connection() as conexao:
+            await conexao.execute(
+                "INSERT INTO fontes_calendario (chale, origem, ultima_tentativa) "
+                "VALUES ('maison', 'booking', now())"
+            )
+        externa = {"origem": "booking", "uid": "1", "codigo": None, **SEM_HOSPEDE}
+        await inserir(pool, "maison", "2027-01-15", "2027-01-18", **externa)

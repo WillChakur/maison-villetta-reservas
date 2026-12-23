@@ -19,6 +19,7 @@ LETRAS_DO_CODIGO = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
 
 class Origem(StrEnum):
     AIRBNB = "airbnb"
+    BOOKING = "booking"
     GOOGLE = "google"
     DIRETA = "direta"
     BLOQUEIO = "bloqueio"
@@ -45,6 +46,15 @@ class Pedido:
     sinal: int | None
     criado_em: datetime
     expira_em: datetime | None
+
+
+@dataclass(frozen=True, slots=True)
+class Ocupacao:
+    """Noites em que um chalé não está livre. A origem é o canal da reserva, ou um bloqueio."""
+
+    chale: Chale
+    origem: Origem
+    estadia: Estadia
 
 
 class RegraViolada(ValueError):

@@ -18,6 +18,7 @@ from reservas.dominio.pedidos import (
     PRAZO_DO_SINAL,
     TEMPO_NA_LISTA,
     Estado,
+    Ocupacao,
     Origem,
     Pedido,
     gerar_codigo,
@@ -96,6 +97,36 @@ class Repositorio:
                 },
             )
             return await cursor.fetchall()
+
+    async def ocupacoes(self, desde: date) -> list[Ocupacao]:
+        """Reservas confirmadas e bloqueios com alguma noite a partir de `desde`, um por um."""
+        async with self._pool.connection() as conexao:
+            cursor = await conexao.execute(
+                """
+                SELECT chale, origem, lower(estadia), upper(estadia)
+                FROM ocupacoes
+                WHERE estado = 'confirmada' AND upper(estadia) > %(desde)s
+                    AND (
+                        origem IN ('direta', 'bloqueio')
+                        OR (chale, origem) IN (
+                            SELECT * FROM unnest(
+                                %(chales)s::chale_id[], %(origens)s::origem_ocupacao[]
+                            )
+                        )
+                    )
+                ORDER BY estadia, chale, origem
+                """,
+                {
+                    "desde": desde,
+                    # Uma fonte que sai da configuração deixa de ocupar datas.
+                    "chales": [fonte.chale for fonte in self._fontes],
+                    "origens": [fonte.origem for fonte in self._fontes],
+                },
+            )
+            return [
+                Ocupacao(Chale(chale), Origem(origem), Estadia(entrada, saida))
+                for chale, origem, entrada, saida in await cursor.fetchall()
+            ]
 
     async def criar_pedido(
         self, chale: Chale, estadia: Estadia, pessoas: int, cotacao: Cotacao

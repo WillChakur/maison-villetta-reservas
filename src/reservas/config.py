@@ -28,6 +28,7 @@ class Config:
     numero_do_whatsapp: str
     resumo_da_senha: str = field(default="", repr=False)
     tokens_ics: Mapping[str, str] = field(default_factory=dict, repr=False)
+    token_do_app: str = field(default="", repr=False)
     fontes: tuple[Fonte, ...] = ()
     origens_permitidas: tuple[str, ...] = ()
 
@@ -51,10 +52,11 @@ class Config:
                 for chale in Chale
                 if (token := ambiente.get(f"ICS_TOKEN_{chale.name}", ""))
             },
+            token_do_app=ambiente.get("APP_TOKEN", ""),
             fontes=tuple(
                 Fonte(chale, origem, url)
                 for chale in Chale
-                for origem in (Origem.AIRBNB, Origem.GOOGLE)
+                for origem in (Origem.AIRBNB, Origem.BOOKING, Origem.GOOGLE)
                 if (url := ambiente.get(f"ICAL_{chale.name}_{origem.name}", ""))
             ),
             origens_permitidas=tuple(ambiente.get("ORIGENS_PERMITIDAS", "").split()),

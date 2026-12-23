@@ -2,7 +2,7 @@
 
     docker compose run --rm testes python scripts/roteiro.py http://api:8000
 
-Usa a senha e o token locais do compose.yaml. Cria um pedido e um bloqueio e cancela os dois no
+Usa a senha e os tokens locais do compose.yaml. Cria um pedido e um bloqueio e cancela os dois no
 fim, então não rode em produção.
 """
 
@@ -14,6 +14,7 @@ import httpx
 
 SENHA = os.environ.get("ADMIN_SENHA", "senha-local-da-anfitria")
 TOKEN_ICS = os.environ.get("ICS_TOKEN_PIEMONT", "token-local-piemont")
+TOKEN_DO_APP = os.environ.get("APP_TOKEN", "token-local-do-app")
 CHALE = "piemont"
 
 
@@ -85,6 +86,18 @@ def main() -> None:
 
     r = api.get(calendario)
     conferir("Airbnb passa a ver a reserva", f"UID:{codigo}@" in r.text and "\r\n" in r.text, r)
+
+    hoje = {"desde": date.today().isoformat()}
+    r = api.get("/api/v1/ocupacoes", params=hoje)
+    conferir("consulta do app sem token recusada", r.status_code == 401, r)
+
+    do_app = {"Authorization": f"Bearer {TOKEN_DO_APP}"}
+    r = api.get("/api/v1/ocupacoes", params=hoje, headers=do_app)
+    conferir("app da pousada lê as ocupações", r.is_success, r)
+    ocupacoes = r.json()["ocupacoes"]
+    conferir("a reserva aparece como direta", estadia | {"origem": "direta"} in ocupacoes, r)
+    canais = {ocupacao["origem"] for ocupacao in ocupacoes}
+    conferir("cada agenda aparece com o próprio nome", {"airbnb", "booking", "google"} <= canais, r)
 
     r = api.post(f"/api/v1/admin/pedidos/{codigo}/cancelar", headers=anfitria)
     conferir("anfitriã cancela", r.is_success and r.json()["estado"] == "cancelada", r)

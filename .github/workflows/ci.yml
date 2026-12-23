@@ -33,6 +33,11 @@ jobs:
 
   demonstracao:
     runs-on: ubuntu-latest
+    # A porta 443 da máquina do GitHub já apareceu ocupada. Os testes entram por dentro do Docker
+    # e não usam as portas publicadas.
+    env:
+      PORTA_HTTP: 0
+      PORTA_HTTPS: 0
     steps:
       - uses: actions/checkout@v7
       - run: docker compose -f infra/compose.demo.yml up -d --build --wait

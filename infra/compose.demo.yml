@@ -83,10 +83,11 @@ services:
       - api
     environment:
       DOMINIO: ${DOMINIO:-http://localhost}
+    # Com 0, o Docker escolhe uma porta livre.
     ports:
-      - "80:80"
-      - "443:443"
-      - "443:443/udp"
+      - "${PORTA_HTTP:-80}:80"
+      - "${PORTA_HTTPS:-443}:443"
+      - "${PORTA_HTTPS:-443}:443/udp"
     volumes:
       - dados_caddy:/data
 

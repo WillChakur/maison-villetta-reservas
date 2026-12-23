@@ -1,7 +1,7 @@
 import createClient from "openapi-fetch";
 import type { components, paths } from "./contrato";
 
-type Esquemas = components["schemas"];
+export type Esquemas = components["schemas"];
 export type Chale = Esquemas["Chale"];
 export type Cotacao = Esquemas["CotacaoDaEstadia"];
 export type NovoPedido = Esquemas["NovoPedido"];
@@ -16,14 +16,14 @@ export type Resultado<T> =
 // Sem prazo, o navegador espera minutos por uma conexão que caiu.
 const PRAZO = 10_000;
 
-const api = createClient<paths>({
+export const api = createClient<paths>({
   baseUrl: "",
   fetch: (requisicao) => fetch(requisicao, { signal: AbortSignal.timeout(PRAZO) }),
 });
 
 type Resposta<T> = { data?: T; error?: unknown; response: Response };
 
-async function resultado<T>(chamada: Promise<Resposta<T>>): Promise<Resultado<T>> {
+export async function resultado<T>(chamada: Promise<Resposta<T>>): Promise<Resultado<T>> {
   let resposta: Resposta<T>;
   try {
     resposta = await chamada;

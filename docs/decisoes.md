@@ -1,6 +1,6 @@
 # Decisões do projeto
 
-Cada seção diz o que foi escolhido, por quê e o que comprova a escolha. Os testes citados estão em `tests/`. Alguns números vieram de protótipos que não estão neste repositório, e o texto avisa quando é o caso.
+Cada seção diz o que foi escolhido, por quê e o que comprova a escolha. Os testes citados estão em `tests/` e em `telas/testes/`. Alguns números vieram de protótipos que não estão neste repositório, e o texto avisa quando é o caso.
 
 ## O banco impede a reserva dupla, e uma trava evita o deadlock
 
@@ -30,7 +30,7 @@ No SQL, `pessoas BETWEEN 1 AND 2` com `pessoas` nulo resulta em `NULL`, e o Post
 
 Uma estadia ocupa noites, não dias. Quem sai deixa o chalé até as 10h, e quem chega entra a partir das 14h. Por isso o banco guarda cada estadia como o intervalo `[entrada, saída)`, que inclui a entrada e deixa a saída de fora. Duas estadias que se encostam não se sobrepõem, e nenhuma regra especial precisa dizer isso.
 
-A tela segue o mesmo intervalo. Depois que o hóspede marca a entrada, a primeira noite ocupada à frente continua disponível, só para a saída. Sem isso, ele não conseguiria reservar até a véspera de outra estadia, e a pousada perderia uma noite. `testes/selecao.spec.ts` cobre os dois lados.
+A tela segue o mesmo intervalo. Depois que o hóspede marca a entrada, a primeira noite ocupada à frente continua disponível, só para a saída. Sem isso, ele não conseguiria reservar até a véspera de outra estadia, e a pousada perderia uma noite. `selecao.spec.ts` cobre os dois lados.
 
 ## O sinal repete o arredondamento do navegador
 
@@ -59,7 +59,23 @@ A restrição de exclusão não pode usar `now()`. Por isso, toda escrita em um 
 
 A primeira versão só marcava as vencidas ao criar um pedido, e não ao confirmar. Dois pedidos vencidos nas mesmas datas mostraram o defeito: as datas apareciam livres, e a confirmação do primeiro recebia 409 por causa do segundo. `test_pedido_expirado_volta_mesmo_se_outro_tambem_venceu_nas_mesmas_datas` cobre esse caso.
 
-A lista da anfitriã mostra os pedidos vencidos, porque o sinal costuma chegar depois dos 30 minutos. Ela ainda pode confirmar se ninguém pegou as datas.
+A lista da anfitriã mostra os pedidos vencidos, porque o sinal costuma chegar depois dos 30 minutos. Ela ainda pode confirmar se ninguém pegou as datas. Sem confirmação, o pedido sai da lista em uma semana.
+
+## Repetir a confirmação é seguro
+
+A anfitriã usa o painel no celular. Ela pode tocar duas vezes, perder a conexão antes da resposta ou abrir o painel em outro aparelho. Nos três casos a API recebe a mesma confirmação mais de uma vez.
+
+A rota não inverte um estado, ela leva o pedido até `confirmada`. Quando ele já está lá, a API devolve a mesma reserva e não grava nada. A trava do chalé põe duas confirmações simultâneas em fila, e a segunda encontra o trabalho feito. Cancelar segue a mesma regra. `painel.spec.ts` dá dois toques em **Confirmar** e depois confirma o mesmo pedido em outra aba.
+
+Bloquear datas não tem essa propriedade, porque cada chamada criaria um bloqueio. Ali quem protege é a restrição do banco. A segunda chamada encontra as noites ocupadas e recebe 409.
+
+## O painel ignora o toque que mirava outro pedido
+
+A lista se atualiza sozinha a cada meio minuto. Um pedido novo entra no topo, e o botão **Confirmar** dele aparece onde estava o do pedido anterior. Quem ia tocar nesse instante confirmaria o hóspede errado, e uma reserva cancelada não volta.
+
+Por isso o painel ignora **Confirmar** nos 700 milissegundos depois de uma mudança na lista. Cancelar abre uma pergunta com o nome do chalé e as datas, e o **Sim** dela segue a mesma espera. O tempo é uma estimativa de quanto alguém leva para reagir, não uma medida. Um teste para o relógio da página, faz o pedido novo chegar e toca no lugar antigo.
+
+A lista também nunca é corrigida na tela. Depois de cada ação, o painel lê tudo de novo e descarta uma resposta mais velha que ainda estivesse a caminho.
 
 ## Depois de um reinício do banco, todas as conexões são trocadas
 

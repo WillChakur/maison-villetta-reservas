@@ -146,7 +146,9 @@ def _tratar_erros(app: FastAPI) -> None:
 
     @app.exception_handler(PedidoCancelado)
     async def pedido_cancelado(_: Request, __: PedidoCancelado) -> JSONResponse:
-        return responder(409, "pedido_cancelado", "Este pedido foi cancelado. Crie outro.")
+        return responder(
+            409, "pedido_cancelado", "Este pedido foi cancelado. O hóspede precisa fazer outro."
+        )
 
     @app.exception_handler(PedidoNaoEncontrado)
     async def pedido_nao_encontrado(_: Request, __: PedidoNaoEncontrado) -> JSONResponse:

@@ -51,7 +51,7 @@ O comando falha com o nome da variável se faltar alguma no `.env`. O Caddy pede
 curl -fsS https://reservas.exemplo.com.br/healthz
 ```
 
-A resposta tem `"banco":"ok"` e `"emDia":true` em cada agenda. A tela do hóspede abre em `https://reservas.exemplo.com.br`. Se uma agenda falhou, veja o motivo com `docker compose -f infra/compose.prod.yml --env-file .env logs api`.
+A resposta tem `"banco":"ok"` e `"emDia":true` em cada agenda. A tela do hóspede abre em `https://reservas.exemplo.com.br` e o painel da anfitriã, em `https://reservas.exemplo.com.br/painel/`. Se uma agenda falhou, veja o motivo com `docker compose -f infra/compose.prod.yml --env-file .env logs api`.
 
 ## 5. Compare com o site atual
 
@@ -79,7 +79,7 @@ O Airbnb passa a bloquear as datas das reservas diretas confirmadas. Ele busca o
 
 ## Confirmar ou cancelar um pedido
 
-Abra `/docs` e execute `POST /api/v1/admin/sessao` com a senha. O navegador guarda a sessão por 12 horas. Depois use as rotas da seção **Anfitriã** com o código que chegou no WhatsApp.
+Abra `https://reservas.exemplo.com.br/painel/` no celular e entre com a senha. A sessão vale 12 horas. Procure o código que chegou no WhatsApp e toque em **Confirmar** ou **Cancelar**. A última parte da página bloqueia e libera datas.
 
 ## Fazer e restaurar uma cópia do banco
 

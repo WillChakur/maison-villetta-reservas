@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { type Chale, lerDisponibilidade } from "../api.ts";
 import { hoje, somarDias } from "../datas.ts";
 import type { Janela, Periodo } from "./selecao.ts";
@@ -16,14 +16,17 @@ const CARREGANDO: Agenda = { estado: "carregando" };
 export function useAgenda(chale: Chale): { agenda: Agenda; recarregar: () => Promise<void> } {
   // Uma agenda por chalé: a resposta que chega depois da troca não cai no chalé errado.
   const [agendas, setAgendas] = useState<Partial<Record<Chale, Agenda>>>({});
+  const ultimaLeitura = useRef(0);
 
   const recarregar = useCallback(async () => {
     const guardar = (mudar: (atual: Agenda) => Agenda) =>
       setAgendas((outras) => ({ ...outras, [chale]: mudar(outras[chale] ?? CARREGANDO) }));
 
     guardar((atual) => (atual.estado === "fora" ? CARREGANDO : atual));
+    const esta = ++ultimaLeitura.current;
     const nova = await lerAgenda(chale);
-    guardar(() => nova);
+    // Uma resposta lenta pode ser de antes da última ação. Só a leitura mais nova vale.
+    if (esta === ultimaLeitura.current) guardar(() => nova);
   }, [chale]);
 
   useEffect(() => {

@@ -2,9 +2,9 @@
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb e o Google Agenda.
+Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido e bloqueia datas em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb e o Google Agenda.
 
-<img src="docs/imagens/hospede.png" alt="Tela do hóspede no celular, com o calendário e o preço" width="300">
+<img src="docs/imagens/hospede.png" alt="Tela do hóspede no celular, com o calendário e o preço" width="300"> <img src="docs/imagens/painel.png" alt="Painel da anfitriã no celular, com um pedido no prazo e outro vencido" width="300">
 
 ## O problema
 
@@ -20,7 +20,7 @@ Este sistema guarda as reservas no PostgreSQL, calcula o preço no servidor e se
 ```mermaid
 flowchart LR
     hospede[Tela do hóspede] -- consulta, cota e pede --> api[API em FastAPI]
-    anfitria[Anfitriã] -- confirma ou cancela --> api
+    anfitria[Painel da anfitriã] -- confirma, cancela e bloqueia --> api
     agendas[Airbnb e Google Agenda] -- iCal a cada 15 min --> api
     api <--> banco[(PostgreSQL 18)]
     api -- iCal das reservas diretas --> airbnb[Airbnb]
@@ -28,7 +28,7 @@ flowchart LR
 
 1. O hóspede escolhe as datas. A API calcula o preço e diz se as noites estão livres.
 2. O pedido segura as datas por 30 minutos e devolve um link do WhatsApp com um código, como `MV-7K2Q`.
-3. A anfitriã recebe o sinal e confirma pelo código. Sem confirmação, as datas voltam a ficar livres.
+3. A anfitriã recebe o sinal e confirma o pedido no painel. Sem confirmação, as datas voltam a ficar livres.
 4. O Airbnb importa o calendário da API e bloqueia as noites confirmadas.
 
 ## Resultados medidos
@@ -54,6 +54,7 @@ docker compose up -d --build --wait
 ```
 
 - A tela do hóspede fica em <http://localhost:8080>.
+- O painel da anfitriã fica em <http://localhost:8080/painel/>. A senha local é `senha-local-da-anfitria`.
 - A documentação da API fica em <http://localhost:8000/docs>.
 
 O ambiente local usa agendas inventadas e não precisa de `.env`. Se uma porta estiver ocupada, defina `PORTA_DAS_TELAS`, `PORTA_DA_API` ou `PORTA_DO_BANCO` com outro número.
@@ -75,7 +76,7 @@ docker compose run --rm testes-das-telas npm run verificar
 docker compose run --rm testes-das-telas
 ```
 
-O último comando abre as telas em um Chromium e faz pedidos de verdade no ambiente local. A API aceita 10 pedidos por visitante a cada 15 minutos. Para repetir antes disso, zere a contagem com `docker compose restart api`.
+O último comando abre as telas em um Chromium e faz pedidos de verdade no ambiente local. A API aceita 10 pedidos e 5 senhas por visitante a cada 15 minutos. Para repetir antes disso, zere a contagem com `docker compose restart api`.
 
 Para encerrar e apagar o banco local, o que também resolve um erro de esquema depois de atualizar o projeto:
 
@@ -107,6 +108,7 @@ docker compose down -v
 - **Uma falha na agenda nunca libera datas.** A API mantém a última versão boa e avisa em `/healthz`.
 - **Os tipos das telas saem da API.** Se um campo mudar no Python, a compilação das telas falha.
 - **A sessão da anfitriã fica em um cookie que o JavaScript não lê.** O servidor guarda só o resultado do `scrypt` da senha.
+- **Repetir uma confirmação é seguro.** Dois toques, uma conexão que caiu ou um segundo aparelho chegam ao mesmo resultado.
 - **Nenhum dado pessoal entra no banco.** Nomes e telefones ficam no WhatsApp e nas agendas de origem.
 
 [O registro de decisões](docs/decisoes.md) explica cada uma, com o experimento que a sustenta e o que ficou de fora.
@@ -121,7 +123,7 @@ src/reservas/
   sincronizacao.py  busca as agendas externas
   main.py           monta a aplicação
 telas/
-  src/              tela do hóspede em React e TypeScript
+  src/              tela do hóspede e painel, em React e TypeScript
   testes/           testes em um navegador de verdade
 sql/                esquema do banco
 dados/precos.json   tabela de preços copiada do site
@@ -133,7 +135,7 @@ docs/               decisões, medições e publicação
 
 ## Situação do projeto
 
-A API e a tela do hóspede estão prontas para publicar e ainda não estão em produção. O site continua com o PHP. Faltam o servidor com o domínio, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os três passos.
+A API, a tela do hóspede e o painel estão prontos para publicar e ainda não estão em produção. O site continua com o PHP. Faltam o servidor com o domínio, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os três passos.
 
 ## Uso de IA
 

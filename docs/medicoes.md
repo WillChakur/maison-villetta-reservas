@@ -65,7 +65,7 @@ Elas ficaram em aberto de propósito. Mais processos aumentariam a vazão, mas o
 
 ## Peso da tela do hóspede
 
-Medido no Chrome 156, pela API `performance` do navegador, com a página servida pelo Caddy.
+Medido no Chromium 161, pela API `performance` do navegador, com a página servida pelo Caddy.
 
 | O que o navegador baixa na primeira visita | Comprimido | Aberto |
 | --- | ---: | ---: |
@@ -73,7 +73,7 @@ Medido no Chrome 156, pela API `performance` do navegador, com a página servida
 | CSS | 3 kB | 9 kB |
 | Duas fontes | 68 kB | 68 kB |
 
-Só o React ocupa 67 kB do JavaScript. Na segunda visita, os arquivos vêm do cache, e só o HTML e a agenda passam pela rede.
+Só o React ocupa 67 kB do JavaScript. O painel da anfitriã é outra página, e o hóspede não baixa os 4 kB que são só dele. Na segunda visita, os arquivos vêm do cache, e só o HTML e a agenda passam pela rede.
 
 ## O que estas medidas não mostram
 

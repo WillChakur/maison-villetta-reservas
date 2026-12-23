@@ -7,11 +7,18 @@ export type Esquemas = components["schemas"];
 // Cobre a maior estadia mínima da tabela de preços.
 const NOITES = 4;
 
+/** Onde a sessão da anfitriã fica entre os testes. A API só aceita cinco senhas a cada 15 minutos. */
+export const SESSAO = "test-results/sessao.json";
+
 /** Quatro noites livres, longe das agendas de exemplo. Outra execução pode ter ocupado o começo. */
-export async function noitesLivres(request: APIRequestContext, chale: Esquemas["Chale"]) {
+export async function noitesLivres(
+  request: APIRequestContext,
+  chale: Esquemas["Chale"],
+  aPartirDe = 70,
+) {
   const resposta = await request.get("/api/v1/disponibilidade", { params: { chale } });
   const agenda: Esquemas["AgendaLigada"] = await resposta.json();
-  let entrada = somarDias(hoje(), 70);
+  let entrada = somarDias(hoje(), aPartirDe);
   for (const [primeira, saida] of agenda.ocupado) {
     if (primeira < somarDias(entrada, NOITES) && entrada < saida) entrada = saida;
   }

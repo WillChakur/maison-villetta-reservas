@@ -7,8 +7,12 @@ export default defineConfig(({ command }) => {
   }
   return {
     plugins: [react()],
-    // Sem data: no CSS, a política de segurança do Caddy aceita só arquivos do próprio site.
-    build: { assetsInlineLimit: 0 },
+    build: {
+      // Duas páginas, para o hóspede não baixar o painel.
+      rolldownOptions: { input: { hospede: "index.html", painel: "painel/index.html" } },
+      // Sem data: no CSS, a política de segurança do Caddy aceita só arquivos do próprio site.
+      assetsInlineLimit: 0,
+    },
     server: { proxy: { "/api": "http://localhost:8000" } },
   };
 });

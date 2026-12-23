@@ -75,12 +75,16 @@ export const diaCompleto = (dia: Dia) => COMPLETO.format(emUtc(dia));
 /** janeiro de 2027 */
 export const mesPorExtenso = (dia: Dia) => MES.format(emUtc(dia));
 
+const ehHoje = (momento: string) => diaNaPousada(Date.parse(momento)) === hoje();
+
 /** 14h32, ou 23/12 às 04h30 quando não é hoje. */
 export function hora(momento: string): string {
-  const instante = Date.parse(momento);
-  const formato = diaNaPousada(instante) === hoje() ? HORA : DIA_E_HORA;
-  return formato.format(instante).replace(", ", " às ").replace(":", "h");
+  const formato = ehHoje(momento) ? HORA : DIA_E_HORA;
+  return formato.format(Date.parse(momento)).replace(", ", " às ").replace(":", "h");
 }
+
+/** às 14h32, ou em 23/12 às 04h30 quando não é hoje. */
+export const quando = (momento: string) => `${ehHoje(momento) ? "às" : "em"} ${hora(momento)}`;
 
 export function contar(quantidade: number, singular: string, plural: string): string {
   return `${quantidade} ${quantidade === 1 ? singular : plural}`;

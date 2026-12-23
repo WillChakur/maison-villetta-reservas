@@ -18,6 +18,35 @@ ENV PATH="/app/.venv/bin:$PATH" PYTHONUNBUFFERED=1
 CMD ["pytest"]
 
 
+FROM construcao AS contrato
+COPY scripts/contrato.py ./scripts/
+RUN .venv/bin/python scripts/contrato.py /contrato.json
+
+
+FROM node:24-slim AS telas
+WORKDIR /telas
+COPY telas/package.json telas/package-lock.json ./
+RUN npm ci
+COPY telas ./
+# Os tipos vêm da API deste mesmo commit. Se um campo dela muda, a compilação das telas falha.
+COPY --from=contrato /contrato.json ./
+RUN npm run tipos
+ARG WHATSAPP_NUMERO
+RUN VITE_WHATSAPP_NUMERO="$WHATSAPP_NUMERO" npm run build
+
+
+FROM caddy:2-alpine AS web
+COPY infra/Caddyfile /etc/caddy/Caddyfile
+COPY --from=telas /telas/dist /srv
+
+
+# A versão da imagem é a mesma do @playwright/test no package.json.
+FROM mcr.microsoft.com/playwright:v1.66.1-noble AS testes-das-telas
+WORKDIR /telas
+COPY --from=telas /telas ./
+CMD ["npx", "playwright", "test"]
+
+
 FROM python:3.13-slim AS producao
 RUN useradd --uid 10001 --no-create-home --shell /usr/sbin/nologin api
 WORKDIR /app

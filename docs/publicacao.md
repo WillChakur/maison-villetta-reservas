@@ -1,13 +1,13 @@
-# Como publicar a API em um servidor
+# Como publicar o sistema em um servidor
 
-Este guia põe a API no ar ao lado do `disponibilidade.php`, que continua atendendo o site até você decidir trocar.
+Este guia põe as telas e a API no ar, no mesmo endereço, ao lado do `disponibilidade.php`. O PHP continua atendendo o site até você decidir trocar.
 
 Os passos 2 a 4, a cópia e a restauração do banco foram testados em um computador, com `localhost` como domínio e agendas inventadas. Nenhum foi executado ainda em um servidor público.
 
 ## Antes de começar
 
 - Tenha um servidor Linux com Docker e o plugin Compose. Abra as portas 80 e 443 nele.
-- Crie um registro DNS do tipo `A` que aponte o subdomínio da API para o servidor. Não crie um `AAAA`: em IPv6 o Docker pode esconder o endereço do visitante, e o limite de pedidos contaria todos como um só.
+- Crie um registro DNS do tipo `A` que aponte o subdomínio do sistema para o servidor. Não crie um `AAAA`: em IPv6 o Docker pode esconder o endereço do visitante, e o limite de pedidos contaria todos como um só.
 - Separe os links secretos das agendas do Airbnb e do Google de cada chalé.
 
 ## 1. Baixe o projeto no servidor
@@ -48,10 +48,10 @@ O comando falha com o nome da variável se faltar alguma no `.env`. O Caddy pede
 ## 4. Confira
 
 ```sh
-curl -fsS https://api.exemplo.com.br/healthz
+curl -fsS https://reservas.exemplo.com.br/healthz
 ```
 
-A resposta tem `"banco":"ok"` e `"emDia":true` em cada agenda. Se uma agenda falhou, veja o motivo com `docker compose -f infra/compose.prod.yml --env-file .env logs api`.
+A resposta tem `"banco":"ok"` e `"emDia":true` em cada agenda. A tela do hóspede abre em `https://reservas.exemplo.com.br`. Se uma agenda falhou, veja o motivo com `docker compose -f infra/compose.prod.yml --env-file .env logs api`.
 
 ## 5. Compare com o site atual
 
@@ -60,7 +60,7 @@ Rode do seu computador:
 ```sh
 uv run python scripts/comparar_sombra.py \
     https://maisonvilleta.com.br/disponibilidade.php \
-    https://api.exemplo.com.br/api/v1/disponibilidade
+    https://reservas.exemplo.com.br/api/v1/disponibilidade
 ```
 
 O script sai com 0 quando os três chalés são iguais, com 1 quando alguma noite difere e com 2 quando um lado não respondeu. Uma reserva nova pode aparecer em um lado minutos antes do outro. Se houver diferença, espere 15 minutos e rode de novo.
@@ -72,7 +72,7 @@ Só troque o site depois de dois dias sem diferenças. A resposta tem o mesmo fo
 No calendário de cada chalé no Airbnb, importe o endereço dele:
 
 ```text
-https://api.exemplo.com.br/calendarios/maison/<ICS_TOKEN_MAISON>.ics
+https://reservas.exemplo.com.br/calendarios/maison/<ICS_TOKEN_MAISON>.ics
 ```
 
 O Airbnb passa a bloquear as datas das reservas diretas confirmadas. Ele busca o calendário no ritmo dele, não na hora.

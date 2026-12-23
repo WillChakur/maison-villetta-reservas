@@ -9,9 +9,10 @@ from fastapi.security import APIKeyCookie
 from psycopg import OperationalError
 
 from reservas.api.esquemas import (
+    AgendaDesligada,
+    AgendaLigada,
     CotacaoDaEstadia,
     Dia,
-    Disponibilidade,
     Erro,
     LinhaDaCotacao,
     NovaSessao,
@@ -133,10 +134,9 @@ da_anfitria = APIRouter(
     "/api/v1/disponibilidade",
     tags=["Hóspede"],
     summary="Noites ocupadas dos próximos 12 meses",
-    response_model_exclude_none=True,
     responses=_erros(400, 503),
 )
-async def disponibilidade(chale: Chale, servicos: ServicosDaApi) -> Disponibilidade:
+async def disponibilidade(chale: Chale, servicos: ServicosDaApi) -> AgendaLigada | AgendaDesligada:
     """Junta as reservas do Airbnb, do Google e as diretas, e devolve só as datas."""
     sincronizacoes = await _exigir_agendas(servicos, chale)
     agora = servicos.relogio()
@@ -145,8 +145,8 @@ async def disponibilidade(chale: Chale, servicos: ServicosDaApi) -> Disponibilid
         chale, hoje, hoje + timedelta(days=DIAS_DE_AGENDA)
     )
     if not sincronizacoes and not ocupado:
-        return Disponibilidade(chale=chale, agenda=False)
-    return Disponibilidade(
+        return AgendaDesligada(chale=chale, agenda=False)
+    return AgendaLigada(
         chale=chale, agenda=True, atualizado_em=min(sincronizacoes, default=agora), ocupado=ocupado
     )
 

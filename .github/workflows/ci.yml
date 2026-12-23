@@ -26,5 +26,7 @@ jobs:
       - uses: actions/checkout@v7
       - run: docker compose up -d --build --wait
       - run: docker compose run --rm testes python scripts/roteiro.py http://api:8000
+      - run: docker compose run --rm testes-das-telas npm run verificar
+      - run: docker compose run --rm testes-das-telas
       - if: failure()
         run: docker compose logs

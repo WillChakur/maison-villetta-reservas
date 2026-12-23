@@ -26,6 +26,12 @@ Sobra uma janela que o iCal não permite fechar. O Airbnb pode vender uma noite 
 
 No SQL, `pessoas BETWEEN 1 AND 2` com `pessoas` nulo resulta em `NULL`, e o PostgreSQL aceita a linha. Na primeira versão, uma reserva direta sem número de pessoas e sem preço entrava no banco. Agora cada campo obrigatório tem um `IS NOT NULL` explícito, e `test_esquema.py` tenta gravar cada linha inválida.
 
+## O dia da saída de um hóspede é o dia da entrada de outro
+
+Uma estadia ocupa noites, não dias. Quem sai deixa o chalé até as 10h, e quem chega entra a partir das 14h. Por isso o banco guarda cada estadia como o intervalo `[entrada, saída)`, que inclui a entrada e deixa a saída de fora. Duas estadias que se encostam não se sobrepõem, e nenhuma regra especial precisa dizer isso.
+
+A tela segue o mesmo intervalo. Depois que o hóspede marca a entrada, a primeira noite ocupada à frente continua disponível, só para a saída. Sem isso, ele não conseguiria reservar até a véspera de outra estadia, e a pousada perderia uma noite. `testes/selecao.spec.ts` cobre os dois lados.
+
 ## O sinal repete o arredondamento do navegador
 
 O hóspede vê o valor do sinal na página, calculado em JavaScript. A API grava o valor dela. Se os dois diferem em um centavo, a conversa com a anfitriã começa com uma dúvida.
@@ -91,9 +97,33 @@ O link de uma agenda do Airbnb é secreto, porque quem o tem lê todas as reserv
 - O Caddy registra o endereço quando a API não responde. Um filtro no [Caddyfile](../infra/Caddyfile) corta o token.
 - Uma senha ou um token que não foi configurado não abre nada.
 
-## Só o site da pousada chama a API pelo navegador
+## Os tipos das telas saem do contrato da API
 
-O PHP atual responde no mesmo endereço do site. A API vai ficar em um subdomínio, e para o navegador isso é outra origem. Sem uma liberação explícita, ele bloquearia a chamada da página `/reservar/`.
+O FastAPI descreve cada rota em `/openapi.json`. A imagem das telas gera esse contrato a partir do código Python do mesmo commit, e o `openapi-typescript` o transforma em tipos. Nenhum tipo de resposta foi escrito à mão.
+
+Para conferir, o campo `sinal` ganhou outro nome no Python, sem nenhuma mudança nas telas. A compilação parou com cinco erros, um em cada lugar que usava o campo.
+
+A disponibilidade tem duas formas, com e sem agenda ligada. No contrato elas são dois esquemas, separados pelo valor de `agenda`. O TypeScript só deixa ler `ocupado` depois que o código confere esse valor.
+
+## As telas e a API ficam no mesmo endereço
+
+O Caddy entrega os arquivos das telas e repassa `/api` e `/calendarios`. O navegador vê uma origem só, então as telas não precisam de liberação de CORS e o cookie da anfitriã pode ser `SameSite=Strict`.
+
+A política de segurança do Caddy só aceita scripts, estilos e fontes do próprio endereço. As fontes vêm no pacote, e nenhum outro servidor sabe quem visitou a página.
+
+## A agenda decide se a escolha ainda vale
+
+Entre abrir o calendário e fazer o pedido, outra pessoa pode ficar com as datas. A tela não tenta adivinhar. Quando a API recusa, ela lê a agenda de novo e confere se a escolha ainda cabe. Se não cabe, a escolha sai e as noites aparecem ocupadas.
+
+A mesma conferência serve para a troca de chalé. As datas acompanham o hóspede e voltam a valer quando ele retorna ao chalé em que estavam livres.
+
+## Um erro inesperado não deixa a página em branco
+
+Um erro não tratado faz o React apagar a tela. Aconteceu durante o desenvolvimento, quando o **Tentar de novo** funcionou e a página sumiu. O `scrollIntoView` do Chrome passou a devolver uma promessa, e o React a executou como se fosse uma função de limpeza. A causa foi corrigida, e agora qualquer erro desse tipo mostra uma frase que pede para recarregar.
+
+## Só o site da pousada chama a API de fora
+
+O PHP atual responde no mesmo endereço do site. O sistema vai ficar em um subdomínio, e para o navegador isso é outra origem. Sem uma liberação explícita, ele bloquearia a chamada da página `/reservar/`.
 
 `ORIGENS_PERMITIDAS` lista os endereços liberados. A página publicada do site foi testada em um navegador contra a API. Ela marcou as mesmas noites nos três chalés, e a chamada de uma origem fora da lista foi bloqueada.
 
@@ -101,8 +131,11 @@ O PHP atual responde no mesmo endereço do site. A API vai ficar em um subdomín
 
 `POST /api/v1/pedidos` aceita só o chalé, as datas e o número de pessoas. Um campo a mais, como nome ou telefone, recebe 422. Dos calendários externos, que trazem nomes e finais de telefone, a API guarda só o identificador e as datas. A conversa com o hóspede continua no WhatsApp.
 
+O nome é opcional e fica no navegador. A tela o junta à mensagem que a API devolveu, e um teste confere que ele não aparece em nenhuma requisição.
+
 ## O que ficou de fora
 
 - **Eventos recorrentes.** A API não expande `RRULE` nem `DURATION` do iCal, assim como o PHP atual. Uma reserva recorrente no Google conta só na primeira data.
 - **Preços no banco.** A tabela é uma cópia da que o site publica. Quando ela mudar lá, rode `scripts/extrair_do_site.py`.
+- **Repetir o pedido depois de uma queda.** Se a conexão cair entre a gravação e a resposta, a pré-reserva existe e o hóspede não vê o código. Uma nova tentativa recebe 409 por até 30 minutos. Uma chave de idempotência resolveria, e a tela já oferece o WhatsApp nesse caso.
 - **Ferramenta de migração.** O esquema é um arquivo só, aplicado quando a API inicia. A primeira mudança depois de publicar pede um `002_*.sql` ou uma ferramenta como o Alembic.

@@ -43,6 +43,23 @@ services:
     ports:
       - "127.0.0.1:${PORTA_DA_API:-8000}:8000"
 
+  caddy:
+    build:
+      context: .
+      target: web
+      args:
+        WHATSAPP_NUMERO: ${WHATSAPP_NUMERO:-5511900000000}
+    depends_on:
+      - api
+    environment:
+      DOMINIO: ":80"
+    ports:
+      - "127.0.0.1:${PORTA_DAS_TELAS:-8080}:80"
+    healthcheck:
+      test: ["CMD", "wget", "-q", "--spider", "http://127.0.0.1/"]
+      interval: 1s
+      retries: 10
+
   agendas-de-exemplo:
     image: python:3.13-slim
     command: ["python", "-u", "/app/agendas_de_exemplo.py"]
@@ -66,6 +83,25 @@ services:
       - ./scripts:/app/scripts:ro
       - ./sql:/app/sql:ro
       - ./dados:/app/dados:ro
+
+  testes-das-telas:
+    profiles: [testes]
+    build:
+      context: .
+      target: testes-das-telas
+      args:
+        WHATSAPP_NUMERO: ${WHATSAPP_NUMERO:-5511900000000}
+    # O navegador abre http://localhost, onde ele aceita o cookie Secure sem HTTPS.
+    network_mode: service:caddy
+    # O Chromium usa a memória compartilhada, e os 64 MB do padrão do Docker são poucos.
+    shm_size: 1gb
+    depends_on:
+      caddy:
+        condition: service_healthy
+      api:
+        condition: service_healthy
+    volumes:
+      - ./telas/testes:/telas/testes:ro
 
 volumes:
   dados_postgres:

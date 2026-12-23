@@ -2,9 +2,9 @@
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-API em Python que mostra as datas livres, calcula o preço e segura as reservas diretas de três chalés, em sincronia com o Airbnb e o Google Agenda.
+Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb e o Google Agenda.
 
-![Rotas da API na documentação interativa](docs/imagens/rotas.png)
+<img src="docs/imagens/hospede.png" alt="Tela do hóspede no celular, com o calendário e o preço" width="300">
 
 ## O problema
 
@@ -13,13 +13,13 @@ O site da [Maison & Villetta](https://maisonvilleta.com.br) mostra as datas livr
 - Duas pessoas podem pedir as mesmas noites, porque o pedido não segura as datas.
 - O preço só existe no navegador, e o servidor não sabe o que o hóspede viu.
 
-Esta API guarda as reservas no PostgreSQL, calcula o preço no servidor e segura as datas por 30 minutos depois do pedido. Ela também exporta as reservas diretas e os bloqueios em um calendário que o Airbnb importa.
+Este sistema guarda as reservas no PostgreSQL, calcula o preço no servidor e segura as datas por 30 minutos depois do pedido. Ele também exporta as reservas diretas e os bloqueios em um calendário que o Airbnb importa.
 
 ## Como funciona
 
 ```mermaid
 flowchart LR
-    hospede[Hóspede no site] -- consulta, cota e pede --> api[API em FastAPI]
+    hospede[Tela do hóspede] -- consulta, cota e pede --> api[API em FastAPI]
     anfitria[Anfitriã] -- confirma ou cancela --> api
     agendas[Airbnb e Google Agenda] -- iCal a cada 15 min --> api
     api <--> banco[(PostgreSQL 18)]
@@ -39,6 +39,7 @@ flowchart LR
 | Noites ocupadas, comparadas com o PHP que está em produção | Nenhuma diferença em 900 agendas sorteadas |
 | Preços, comparados com o JavaScript do site | Nenhuma diferença em 9.966 cotações |
 | Sincronizar 3 agendas com 200 reservas cada | 47 ms, sem contar a rede |
+| JavaScript que a tela do hóspede baixa, comprimido | 80 kB |
 | Consultar a disponibilidade, uma visita por vez | 2,8 ms na mediana |
 | Consultar a disponibilidade, 30 conexões sem pausa | 555 respostas por segundo, nenhum erro |
 
@@ -52,7 +53,10 @@ Você só precisa do Docker.
 docker compose up -d --build --wait
 ```
 
-Abra <http://localhost:8000/docs>. O ambiente local usa agendas inventadas e não precisa de `.env`. Se a porta 8000 ou a 5432 estiver ocupada, defina `PORTA_DA_API` ou `PORTA_DO_BANCO` com outro número.
+- A tela do hóspede fica em <http://localhost:8080>.
+- A documentação da API fica em <http://localhost:8000/docs>.
+
+O ambiente local usa agendas inventadas e não precisa de `.env`. Se uma porta estiver ocupada, defina `PORTA_DAS_TELAS`, `PORTA_DA_API` ou `PORTA_DO_BANCO` com outro número.
 
 Para percorrer uma reserva inteira, da cotação ao cancelamento:
 
@@ -67,9 +71,13 @@ docker compose run --rm testes ruff check .
 docker compose run --rm testes ruff format --check .
 docker compose run --rm testes mypy
 docker compose run --rm testes
+docker compose run --rm testes-das-telas npm run verificar
+docker compose run --rm testes-das-telas
 ```
 
-Para encerrar e apagar o banco local:
+O último comando abre as telas em um Chromium e faz pedidos de verdade no ambiente local. A API aceita 10 pedidos por visitante a cada 15 minutos. Para repetir antes disso, zere a contagem com `docker compose restart api`.
+
+Para encerrar e apagar o banco local, o que também resolve um erro de esquema depois de atualizar o projeto:
 
 ```sh
 docker compose down -v
@@ -97,6 +105,7 @@ docker compose down -v
 - **As reservas externas podem se sobrepor.** Elas já aconteceram fora daqui. Recusar uma delas só esconderia o conflito.
 - **O preço é igual ao do site, até no arredondamento.** Um teste executa o JavaScript publicado e compara centavo por centavo.
 - **Uma falha na agenda nunca libera datas.** A API mantém a última versão boa e avisa em `/healthz`.
+- **Os tipos das telas saem da API.** Se um campo mudar no Python, a compilação das telas falha.
 - **A sessão da anfitriã fica em um cookie que o JavaScript não lê.** O servidor guarda só o resultado do `scrypt` da senha.
 - **Nenhum dado pessoal entra no banco.** Nomes e telefones ficam no WhatsApp e nas agendas de origem.
 
@@ -111,6 +120,9 @@ src/reservas/
   repositorio.py    todo o acesso ao PostgreSQL
   sincronizacao.py  busca as agendas externas
   main.py           monta a aplicação
+telas/
+  src/              tela do hóspede em React e TypeScript
+  testes/           testes em um navegador de verdade
 sql/                esquema do banco
 dados/precos.json   tabela de preços copiada do site
 scripts/            roteiro, medições e comparações com o site
@@ -121,7 +133,7 @@ docs/               decisões, medições e publicação
 
 ## Situação do projeto
 
-A API está pronta para publicar e ainda não está em produção. O site continua com o PHP. Faltam o servidor com o domínio, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os três passos.
+A API e a tela do hóspede estão prontas para publicar e ainda não estão em produção. O site continua com o PHP. Faltam o servidor com o domínio, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os três passos.
 
 ## Uso de IA
 

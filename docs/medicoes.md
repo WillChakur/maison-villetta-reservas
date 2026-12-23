@@ -63,6 +63,18 @@ As três metas de p95 sob carga pedem mais do que um processo Python entrega nes
 
 Elas ficaram em aberto de propósito. Mais processos aumentariam a vazão, mas o limite de pedidos por visitante vive na memória de um só. Para uma pousada de três chalés, 555 respostas por segundo sobram, e uma visita sozinha espera 2,8 ms.
 
+## Peso da tela do hóspede
+
+Medido no Chrome 156, pela API `performance` do navegador, com a página servida pelo Caddy.
+
+| O que o navegador baixa na primeira visita | Comprimido | Aberto |
+| --- | ---: | ---: |
+| JavaScript | 80 kB | 242 kB |
+| CSS | 3 kB | 9 kB |
+| Duas fontes | 68 kB | 68 kB |
+
+Só o React ocupa 67 kB do JavaScript. Na segunda visita, os arquivos vêm do cache, e só o HTML e a agenda passam pela rede.
+
 ## O que estas medidas não mostram
 
 - O tempo que o visitante percebe, que inclui a rede e o HTTPS. Ele só pode ser medido com a API publicada.

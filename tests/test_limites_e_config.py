@@ -42,6 +42,7 @@ def test_config_le_tokens_e_fontes_de_cada_chale() -> None:
             "WHATSAPP_NUMERO": "5511900000000",
             "ICS_TOKEN_MAISON": "abc",
             "ICS_TOKEN_VILLETTA": "",
+            "APP_TOKEN": "def",
             "ICAL_MAISON_AIRBNB": "https://airbnb.test/1.ics",
             "ICAL_MAISON_BOOKING": "https://booking.test/1.ics",
             "ICAL_PIEMONT_GOOGLE": "https://google.test/3.ics",
@@ -51,6 +52,7 @@ def test_config_le_tokens_e_fontes_de_cada_chale() -> None:
     )
 
     assert config.tokens_ics == {"maison": "abc"}
+    assert config.token_do_app == "def"
     assert [(fonte.chale, fonte.origem, fonte.url) for fonte in config.fontes] == [
         (Chale.MAISON, Origem.AIRBNB, "https://airbnb.test/1.ics"),
         (Chale.MAISON, Origem.BOOKING, "https://booking.test/1.ics"),
@@ -82,6 +84,7 @@ def test_segredos_nao_aparecem_quando_a_config_e_impressa() -> None:
             "WHATSAPP_NUMERO": "5511900000000",
             "ADMIN_SENHA_SCRYPT": resumo,
             "ICS_TOKEN_MAISON": "SEGREDO",
+            "APP_TOKEN": "SEGREDO",
             "ICAL_MAISON_AIRBNB": "https://airbnb.test/1.ics?t=SEGREDO",
         }
     )

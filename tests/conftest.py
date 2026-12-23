@@ -30,6 +30,7 @@ SERVIDOR = os.environ.get(
 SENHA = "senha da anfitriã"
 RESUMO_DA_SENHA = resumir_senha(SENHA)
 TOKEN_ICS = "token-do-calendario"
+TOKEN_DO_APP = "token-do-app"
 FONTE_AIRBNB = Fonte(Chale.MAISON, Origem.AIRBNB, "https://airbnb.test/maison.ics?t=SEGREDO")
 FONTE_BOOKING = Fonte(Chale.MAISON, Origem.BOOKING, "https://booking.test/maison.ics?t=SEGREDO")
 FONTE_GOOGLE = Fonte(Chale.MAISON, Origem.GOOGLE, "https://google.test/maison.ics?t=SEGREDO")
@@ -37,6 +38,8 @@ FONTE_GOOGLE = Fonte(Chale.MAISON, Origem.GOOGLE, "https://google.test/maison.ic
 
 # Aberta em março, para continuar valendo nos testes que avançam o relógio alguns dias.
 ANFITRIA = {"Cookie": f"sessao={abrir_sessao(RESUMO_DA_SENHA, datetime(2027, 3, 1, tzinfo=FUSO))}"}
+
+DO_APP = {"Authorization": f"Bearer {TOKEN_DO_APP}"}
 
 
 class Relogio:
@@ -95,6 +98,7 @@ def config(banco: str) -> Config:
         numero_do_whatsapp="5511900000000",
         resumo_da_senha=RESUMO_DA_SENHA,
         tokens_ics={chale: f"{TOKEN_ICS}-{chale}" for chale in Chale},
+        token_do_app=TOKEN_DO_APP,
         origens_permitidas=("https://site.test",),
     )
 

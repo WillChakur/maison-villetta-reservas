@@ -48,6 +48,15 @@ class Pedido:
     expira_em: datetime | None
 
 
+@dataclass(frozen=True, slots=True)
+class Ocupacao:
+    """Noites em que um chalé não está livre. A origem é o canal da reserva, ou um bloqueio."""
+
+    chale: Chale
+    origem: Origem
+    estadia: Estadia
+
+
 class RegraViolada(ValueError):
     def __init__(self, codigo: str, mensagem: str) -> None:
         super().__init__(mensagem)

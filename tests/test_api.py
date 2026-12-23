@@ -2,7 +2,7 @@ import asyncio
 import dataclasses
 import secrets
 from collections.abc import Iterator
-from datetime import date
+from datetime import date, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
 
@@ -21,12 +21,14 @@ from reservas.repositorio import Repositorio
 from reservas.sessao import abrir_sessao, resumir_senha
 from tests.conftest import (
     ANFITRIA,
+    DO_APP,
     FONTE_AIRBNB,
     FONTE_BOOKING,
     FONTE_GOOGLE,
     RESUMO_DA_SENHA,
     SENHA,
     SERVIDOR,
+    TOKEN_DO_APP,
     TOKEN_ICS,
     AbrirApi,
     Cliente,
@@ -69,6 +71,13 @@ async def ocupado(api: Cliente, chale: str = "maison") -> list[list[str]]:
     corpo = (await api.get("/api/v1/disponibilidade", params={"chale": chale})).json()
     periodos: list[list[str]] = corpo.get("ocupado", [])
     return periodos
+
+
+async def ocupacoes(api: Cliente, desde: str = "2027-01-10") -> dict[str, Any]:
+    resposta = await api.get("/api/v1/ocupacoes", params={"desde": desde}, headers=DO_APP)
+    assert resposta.status_code == 200
+    corpo: dict[str, Any] = resposta.json()
+    return corpo
 
 
 def sem_agendas() -> httpx.MockTransport:
@@ -539,7 +548,9 @@ class TestSessao:
     async def test_senha_e_tokens_nao_configurados_nao_abrem_nada(
         self, abrir_api: AbrirApi, config: Config, relogio: Relogio
     ) -> None:
-        sem_segredos = dataclasses.replace(config, resumo_da_senha="", tokens_ics={})
+        sem_segredos = dataclasses.replace(
+            config, resumo_da_senha="", tokens_ics={}, token_do_app=""
+        )
         assinada_com_chave_vazia = abrir_sessao("", relogio())
         async with abrir_api(sem_segredos) as api:
             respostas = [
@@ -549,9 +560,13 @@ class TestSessao:
                     headers={"Cookie": f"sessao={assinada_com_chave_vazia}"},
                 ),
                 await api.get("/calendarios/maison/.ics"),
+                await api.get("/api/v1/ocupacoes?desde=2027-01-10"),
+                await api.get(
+                    "/api/v1/ocupacoes?desde=2027-01-10", headers={"Authorization": "Bearer "}
+                ),
             ]
 
-        assert [r.status_code for r in respostas] == [401, 401, 404]
+        assert [r.status_code for r in respostas] == [401, 401, 404, 401, 401]
 
 
 class TestLista:
@@ -733,6 +748,109 @@ class TestBloqueio:
 
         assert (resposta.status_code, resposta.json()["codigo"]) == (422, codigo)
         assert await listar(api) == []
+
+
+class TestOcupacoes:
+    async def test_diz_por_qual_canal_cada_estadia_veio(
+        self, abrir_api: AbrirApi, config: Config, pool: Pool, relogio: Relogio
+    ) -> None:
+        fontes = (FONTE_AIRBNB, FONTE_BOOKING)
+        repositorio = Repositorio(pool, relogio, fontes)
+        for fonte, entrada in zip(fontes, (date(2027, 1, 12), date(2027, 1, 20)), strict=True):
+            vendida = EventoExterno("1", Estadia(entrada, entrada + timedelta(days=2)))
+            await repositorio.gravar_calendario(fonte, [vendida])
+
+        async with abrir_api(dataclasses.replace(config, fontes=fontes), sem_agendas()) as api:
+            await administrar(api, (await pedir(api)).json()["codigo"], "confirmar")
+            await bloquear(api, chale="piemont")
+            corpo = await ocupacoes(api)
+
+        assert corpo["ocupacoes"] == [
+            estadia("2027-01-12", "2027-01-14") | {"origem": "airbnb"},
+            estadia() | {"origem": "direta"},
+            estadia() | {"origem": "bloqueio", "chale": "piemont"},
+            estadia("2027-01-20", "2027-01-22") | {"origem": "booking"},
+        ]
+
+    async def test_o_pedido_so_entra_enquanto_esta_confirmado(self, api: Cliente) -> None:
+        codigo = (await pedir(api)).json()["codigo"]
+        esperando = await ocupacoes(api)
+        await administrar(api, codigo, "confirmar")
+        confirmado = await ocupacoes(api)
+        await administrar(api, codigo, "cancelar")
+        cancelado = await ocupacoes(api)
+
+        assert [len(corpo["ocupacoes"]) for corpo in (esperando, confirmado, cancelado)] == [
+            0,
+            1,
+            0,
+        ]
+
+    async def test_o_dia_pedido_decide_quais_estadias_passadas_aparecem(
+        self, abrir_api: AbrirApi, com_airbnb: Config, importar: Any
+    ) -> None:
+        await importar(("2027-01-02", "2027-01-05"), ("2027-01-05", "2027-01-08"))
+
+        async with abrir_api(com_airbnb, sem_agendas()) as api:
+            entradas = {
+                desde: [uma["entrada"] for uma in (await ocupacoes(api, desde))["ocupacoes"]]
+                for desde in ("2027-01-04", "2027-01-05", "2027-01-08")
+            }
+
+        assert entradas == {
+            "2027-01-04": ["2027-01-02", "2027-01-05"],
+            "2027-01-05": ["2027-01-05"],
+            "2027-01-08": [],
+        }
+
+    async def test_agenda_que_parou_e_avisada_e_as_reservas_dela_continuam(
+        self, abrir_api: AbrirApi, com_airbnb: Config, importar: Any, relogio: Relogio
+    ) -> None:
+        await importar(("2027-01-15", "2027-01-18"))
+        async with abrir_api(com_airbnb, sem_agendas()) as api:
+            em_dia = await ocupacoes(api)
+            relogio.avancar(hours=1, seconds=1)
+            parada = await ocupacoes(api)
+
+        assert [corpo["fontes"][0]["emDia"] for corpo in (em_dia, parada)] == [True, False]
+        assert parada["fontes"][0]["origem"] == "airbnb"
+        assert parada["ocupacoes"] == em_dia["ocupacoes"] == [estadia() | {"origem": "airbnb"}]
+
+    async def test_agenda_que_saiu_da_configuracao_sai_da_lista(
+        self, abrir_api: AbrirApi, config: Config, importar: Any
+    ) -> None:
+        await importar(("2027-01-15", "2027-01-18"))
+        so_google = dataclasses.replace(config, fontes=(FONTE_GOOGLE,))
+
+        async with abrir_api(so_google, sem_agendas()) as api:
+            assert (await ocupacoes(api))["ocupacoes"] == []
+
+    @pytest.mark.parametrize(
+        "cabecalhos",
+        [
+            {},
+            {"Authorization": "Bearer errado"},
+            {"Authorization": f"Basic {TOKEN_DO_APP}"},
+            ANFITRIA,
+        ],
+        ids=["sem-token", "token-errado", "outro-esquema", "sessao-da-anfitria"],
+    )
+    async def test_so_abre_com_o_token_do_app(
+        self, api: Cliente, cabecalhos: dict[str, str]
+    ) -> None:
+        resposta = await api.get("/api/v1/ocupacoes?desde=2027-01-10", headers=cabecalhos)
+
+        assert (resposta.status_code, resposta.json()["codigo"]) == (401, "token_invalido")
+
+    async def test_o_token_do_app_nao_abre_o_painel(self, api: Cliente) -> None:
+        codigo = (await pedir(api)).json()["codigo"]
+
+        respostas = [
+            await api.get("/api/v1/admin/pedidos", headers=DO_APP),
+            await api.post(f"/api/v1/admin/pedidos/{codigo}/confirmar", headers=DO_APP),
+        ]
+
+        assert [r.status_code for r in respostas] == [401, 401]
 
 
 class TestCalendarioExportado:

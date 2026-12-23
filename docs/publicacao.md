@@ -115,9 +115,20 @@ https://reservas.exemplo.com.br/calendarios/maison/<ICS_TOKEN_MAISON>.ics
 
 O Airbnb passa a bloquear as datas das reservas diretas confirmadas. Ele busca o calendário no ritmo dele, não na hora.
 
-Tente importar o mesmo endereço no Booking, em **Sincronizar calendários**. O autor de [um plugin de reservas](https://wpbookingcalendar.com/?p=5325) diz que o Booking recusa calendários de sites próprios desde março de 2025. Se ele recusar, importe no Booking o calendário do Airbnb, que já fecha essas datas.
+Tente importar o mesmo endereço no Booking, em **Sincronizar calendários**. O autor de [um plugin de reservas](https://wpbookingcalendar.com/?p=5325) diz que o Booking recusa calendários de sites próprios desde março de 2025. Se ele recusar, importe no Booking o calendário do Airbnb e veja se as datas fechadas vêm junto.
 
 Este passo ainda não foi testado. Antes de receber pedidos, confirme uma reserva de teste e confira se as noites fecham nos dois. Uma noite que continua aberta em um deles pode ser vendida duas vezes.
+
+### 7. Ligue o app da pousada
+
+O app lê por qual canal cada chalé foi ocupado. Dê a ele o endereço do sistema e o valor de `APP_TOKEN`. Para conferir a resposta:
+
+```sh
+curl -fsS -H "Authorization: Bearer <APP_TOKEN>" \
+    "https://reservas.exemplo.com.br/api/v1/ocupacoes?desde=2027-01-01"
+```
+
+Cada item tem o chalé, as datas e a `origem`, que é `airbnb`, `booking`, `google`, `direta` ou `bloqueio`. Sem `APP_TOKEN` no `.env`, a consulta responde 401.
 
 ### Confirmar ou cancelar um pedido
 
@@ -144,4 +155,6 @@ prod start api
 
 ### Atualizar ou voltar uma versão
 
-Atualize com `git pull` e repita o passo 3. Para voltar, use `git checkout <commit anterior>` e repita o passo 3. O banco fica em um volume e não muda com a troca de versão.
+Atualize com `git pull` e repita o passo 3. Para voltar, use `git checkout <commit anterior>` e repita o passo 3. O banco fica em um volume. Quando inicia, a API só acrescenta a ele o que falta, e a versão anterior continua abrindo.
+
+Não volte para uma versão de antes do Booking. Ela ignora essa agenda e mostra livres as noites vendidas lá.

@@ -111,6 +111,16 @@ O preço dessa escolha é que **Sair** só apaga o cookie do navegador. Uma cóp
 
 O servidor recebe só o resultado do `scrypt`, em `ADMIN_SENHA_SCRYPT`. Se alguém colar a própria senha ali, a API não inicia e não mostra o valor. São cinco tentativas por endereço a cada 15 minutos, contadas antes do `scrypt`, que gasta 16 MiB em cada uma.
 
+## O app da pousada só lê, com um token próprio
+
+O app da pousada mostra se cada chalé foi alugado pelo Airbnb, pelo Booking ou pelo site. Ele é outro programa e consulta a API sozinho, fora do navegador. Com a senha da anfitriã, ele poderia confirmar e cancelar.
+
+Por isso `GET /api/v1/ocupacoes` tem um token só dela, em `APP_TOKEN`. Quem copiar esse token vê datas e canais, sem nomes, valores nem códigos, e não muda nada. `test_o_token_do_app_nao_abre_o_painel` confere a separação.
+
+As rotas do hóspede continuam sem dizer a origem. Elas juntam os períodos, e quem visita o site não fica sabendo por onde a pousada vende.
+
+A resposta traz também a situação de cada agenda. Se a do Booking parar de responder, as reservas dela continuam na lista, e o app tem como avisar que podem estar velhas.
+
 ## A demonstração não divide o banco com a pousada
 
 Quem visita o projeto precisa poder confirmar, cancelar e bloquear sem medo. A demonstração em `infra/compose.demo.yml` é outra instalação, com banco, senha e endereço próprios. Um banco só para as duas teria três problemas:

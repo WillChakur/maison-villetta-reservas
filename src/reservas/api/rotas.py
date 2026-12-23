@@ -5,7 +5,7 @@ from datetime import date, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.security import APIKeyCookie
+from fastapi.security import APIKeyCookie, HTTPAuthorizationCredentials, HTTPBearer
 from psycopg import OperationalError
 
 from reservas.api.esquemas import (
@@ -18,6 +18,8 @@ from reservas.api.esquemas import (
     NovaSessao,
     NovoBloqueio,
     NovoPedido,
+    OcupacaoDoChale,
+    OcupacoesPorOrigem,
     PedidoCriado,
     PedidoDaAnfitria,
     Saude,
@@ -103,6 +105,18 @@ async def _exigir_anfitria(
         raise ErroDaApi(401, "sem_sessao", "Entre com a senha para continuar.")
 
 
+async def _exigir_app(
+    servicos: ServicosDaApi,
+    credencial: Annotated[
+        HTTPAuthorizationCredentials | None,
+        Depends(HTTPBearer(auto_error=False, description="O APP_TOKEN do servidor.")),
+    ],
+) -> None:
+    recebido = credencial.credentials if credencial else ""
+    if not _tokens_iguais(recebido, servicos.config.token_do_app):
+        raise ErroDaApi(401, "token_invalido", "Token ausente ou errado.")
+
+
 def _tokens_iguais(recebido: str, esperado: str) -> bool:
     """Compara em tempo constante. Um token que não foi configurado não abre nada."""
     return bool(esperado) and hmac.compare_digest(recebido.encode(), esperado.encode())
@@ -111,7 +125,7 @@ def _tokens_iguais(recebido: str, esperado: str) -> bool:
 def _erros(*status: int) -> dict[int | str, dict[str, Any]]:
     descricoes = {
         400: "Chalé desconhecido",
-        401: "Senha errada, ou sessão ausente ou vencida",
+        401: "Senha ou token errado, ou sessão ausente ou vencida",
         404: "Não encontrado",
         409: "As datas estão ocupadas ou o pedido foi cancelado",
         422: "Datas ou campos inválidos",
@@ -270,6 +284,32 @@ async def cancelar(codigo: str, servicos: ServicosDaApi) -> PedidoDaAnfitria:
 
 
 @publicas.get(
+    "/api/v1/ocupacoes",
+    tags=["App da pousada"],
+    summary="Por qual canal cada chalé foi ocupado",
+    dependencies=[Depends(_exigir_app)],
+    responses=_erros(401, 422, 503),
+)
+async def ocupacoes(desde: Dia, servicos: ServicosDaApi) -> OcupacoesPorOrigem:
+    """Reservas confirmadas e bloqueios com alguma noite a partir de `desde`.
+
+    Se uma agenda para de responder, as reservas dela continuam na lista e `emDia` fica falso.
+    """
+    return OcupacoesPorOrigem(
+        fontes=await _saude_das_fontes(servicos),
+        ocupacoes=[
+            OcupacaoDoChale(
+                chale=ocupacao.chale,
+                origem=ocupacao.origem,
+                entrada=ocupacao.estadia.entrada,
+                saida=ocupacao.estadia.saida,
+            )
+            for ocupacao in await servicos.repositorio.ocupacoes(desde)
+        ],
+    )
+
+
+@publicas.get(
     "/calendarios/{chale}/{token}.ics",
     tags=["Airbnb"],
     summary="Reservas diretas confirmadas e bloqueios, em iCal",
@@ -292,11 +332,17 @@ async def calendario(chale: str, token: str, servicos: ServicosDaApi) -> Respons
 )
 async def saude(resposta: Response, servicos: ServicosDaApi) -> Saude:
     try:
-        situacoes = await servicos.repositorio.situacao_das_fontes()
+        fontes = await _saude_das_fontes(servicos)
     except OperationalError:
         resposta.status_code = 503
         return Saude(banco="fora do ar", fontes=[])
+    if not all(fonte.em_dia for fonte in fontes):
+        resposta.status_code = 503
+    return Saude(banco="ok", fontes=fontes)
 
+
+async def _saude_das_fontes(servicos: Servicos) -> list[SaudeDaFonte]:
+    situacoes = await servicos.repositorio.situacao_das_fontes()
     agora = servicos.relogio()
     fontes = []
     for situacao in situacoes:
@@ -309,9 +355,7 @@ async def saude(resposta: Response, servicos: ServicosDaApi) -> Saude:
                 segundos_desde_a_ultima=None if atraso is None else int(atraso.total_seconds()),
             )
         )
-    if not all(fonte.em_dia for fonte in fontes):
-        resposta.status_code = 503
-    return Saude(banco="ok", fontes=fontes)
+    return fontes
 
 
 async def _exigir_agendas(servicos: Servicos, chale: Chale) -> list[datetime]:

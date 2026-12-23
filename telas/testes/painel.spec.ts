@@ -192,7 +192,8 @@ test("uma leitura lenta não traz de volta a lista de antes da confirmação", a
   await page.route("**/confirmar", (rota) => rota.fulfill({ json: confirmado }));
   await abrirPainel(page);
   await page.clock.runFor(MEIO_MINUTO);
-  expect(leituras).toBe(2);
+  // O relógio já andou na página, mas a leitura ainda pode estar a caminho daqui.
+  await expect.poll(() => leituras).toBe(2);
 
   await botao(page, `Confirmar ${esperando.codigo}`).click();
   const nasConfirmadas = reserva(page, "Reservas confirmadas", esperando.codigo);

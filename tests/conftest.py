@@ -22,14 +22,20 @@ from reservas.dominio.chales import Chale
 from reservas.dominio.datas import FUSO
 from reservas.dominio.pedidos import Origem
 from reservas.main import criar_app
+from reservas.sessao import abrir_sessao, resumir_senha
 
 SERVIDOR = os.environ.get(
     "TEST_DATABASE_URL", "postgresql://reservas:local@127.0.0.1:5432/postgres"
 )
-TOKEN_ADMIN = "token-da-anfitria"
+SENHA = "senha da anfitriã"
+RESUMO_DA_SENHA = resumir_senha(SENHA)
 TOKEN_ICS = "token-do-calendario"
 FONTE_AIRBNB = Fonte(Chale.MAISON, Origem.AIRBNB, "https://airbnb.test/maison.ics?t=SEGREDO")
 FONTE_GOOGLE = Fonte(Chale.MAISON, Origem.GOOGLE, "https://google.test/maison.ics?t=SEGREDO")
+
+
+# Aberta em março, para continuar valendo nos testes que avançam o relógio alguns dias.
+ANFITRIA = {"Cookie": f"sessao={abrir_sessao(RESUMO_DA_SENHA, datetime(2027, 3, 1, tzinfo=FUSO))}"}
 
 
 class Relogio:
@@ -86,7 +92,7 @@ def config(banco: str) -> Config:
     return Config(
         url_do_banco=banco,
         numero_do_whatsapp="5511900000000",
-        token_admin=TOKEN_ADMIN,
+        resumo_da_senha=RESUMO_DA_SENHA,
         tokens_ics={chale: f"{TOKEN_ICS}-{chale}" for chale in Chale},
         origens_permitidas=("https://site.test",),
     )
@@ -98,7 +104,7 @@ type AbrirApi = Callable[..., AbstractAsyncContextManager[Cliente]]
 
 def cliente_de(app: FastAPI, ip: str = "203.0.113.1") -> Cliente:
     transporte = httpx.ASGITransport(app=app, client=(ip, 50_000), raise_app_exceptions=False)
-    return httpx.AsyncClient(transport=transporte, base_url="http://api.test")
+    return httpx.AsyncClient(transport=transporte, base_url="https://api.test")
 
 
 @pytest.fixture

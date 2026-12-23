@@ -82,6 +82,8 @@ docker compose down -v
 | `GET /api/v1/disponibilidade` | Site | Lista as noites ocupadas dos próximos 12 meses |
 | `GET /api/v1/cotacao` | Site | Calcula o total e o sinal, e diz se as datas estão livres |
 | `POST /api/v1/pedidos` | Site | Segura as datas e devolve o link do WhatsApp |
+| `POST /api/v1/admin/sessao` | Anfitriã | Entra com a senha e recebe um cookie que vale 12 horas |
+| `DELETE /api/v1/admin/sessao` | Anfitriã | Encerra a sessão |
 | `GET /api/v1/admin/pedidos` | Anfitriã | Lista os pedidos, as reservas diretas e os bloqueios que ainda valem |
 | `POST /api/v1/admin/pedidos/{codigo}/confirmar` | Anfitriã | Confirma o pedido depois do sinal |
 | `POST /api/v1/admin/pedidos/{codigo}/cancelar` | Anfitriã | Cancela o pedido ou o bloqueio e libera as datas |
@@ -95,6 +97,7 @@ docker compose down -v
 - **As reservas externas podem se sobrepor.** Elas já aconteceram fora daqui. Recusar uma delas só esconderia o conflito.
 - **O preço é igual ao do site, até no arredondamento.** Um teste executa o JavaScript publicado e compara centavo por centavo.
 - **Uma falha na agenda nunca libera datas.** A API mantém a última versão boa e avisa em `/healthz`.
+- **A sessão da anfitriã fica em um cookie que o JavaScript não lê.** O servidor guarda só o resultado do `scrypt` da senha.
 - **Nenhum dado pessoal entra no banco.** Nomes e telefones ficam no WhatsApp e nas agendas de origem.
 
 [O registro de decisões](docs/decisoes.md) explica cada uma, com o experimento que a sustenta e o que ficou de fora.

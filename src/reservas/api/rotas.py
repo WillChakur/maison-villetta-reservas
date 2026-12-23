@@ -1,10 +1,11 @@
+import asyncio
 import hmac
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
 from typing import Annotated, Any
 
 from fastapi import APIRouter, Depends, Request, Response
-from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from fastapi.security import APIKeyCookie
 from psycopg import OperationalError
 
 from reservas.api.esquemas import (
@@ -13,6 +14,7 @@ from reservas.api.esquemas import (
     Disponibilidade,
     Erro,
     LinhaDaCotacao,
+    NovaSessao,
     NovoBloqueio,
     NovoPedido,
     PedidoCriado,
@@ -33,8 +35,11 @@ from reservas.dominio.pedidos import (
 from reservas.dominio.precos import Cotacao, TabelaDePrecos, calcular_estadia
 from reservas.limites import LimitePorVisitante
 from reservas.repositorio import Repositorio
+from reservas.sessao import DURACAO, abrir_sessao, senha_confere, sessao_vale
 
 ATRASO_TOLERADO = timedelta(hours=1)
+ROTAS_DA_ANFITRIA = "/api/v1/admin"
+COOKIE = "sessao"
 
 
 class ErroDaApi(Exception):
@@ -53,7 +58,8 @@ class Servicos:
     config: Config
     repositorio: Repositorio
     tabela: TabelaDePrecos
-    limite: LimitePorVisitante
+    limite_de_pedidos: LimitePorVisitante
+    limite_de_senhas: LimitePorVisitante
     relogio: Relogio
 
 
@@ -66,9 +72,9 @@ async def _servicos(request: Request) -> Servicos:
 ServicosDaApi = Annotated[Servicos, Depends(_servicos)]
 
 
-async def _limitar_pedidos(request: Request, servicos: ServicosDaApi) -> None:
+def _limitar(request: Request, limite: LimitePorVisitante) -> None:
     ip = request.client.host if request.client else ""
-    if espera := servicos.limite.segundos_de_espera(ip):
+    if espera := limite.segundos_de_espera(ip):
         raise ErroDaApi(
             429,
             "muitas_tentativas",
@@ -77,18 +83,23 @@ async def _limitar_pedidos(request: Request, servicos: ServicosDaApi) -> None:
         )
 
 
+async def _limitar_pedidos(request: Request, servicos: ServicosDaApi) -> None:
+    _limitar(request, servicos.limite_de_pedidos)
+
+
+async def _limitar_senhas(request: Request, servicos: ServicosDaApi) -> None:
+    _limitar(request, servicos.limite_de_senhas)
+
+
 async def _exigir_anfitria(
     servicos: ServicosDaApi,
-    credencial: Annotated[
-        HTTPAuthorizationCredentials | None,
-        Depends(HTTPBearer(auto_error=False, description="O ADMIN_TOKEN do servidor.")),
+    sessao: Annotated[
+        str | None,
+        Depends(APIKeyCookie(name=COOKIE, auto_error=False, description="Vem do login.")),
     ],
 ) -> None:
-    recebido = credencial.credentials if credencial else ""
-    if not _tokens_iguais(recebido, servicos.config.token_admin):
-        raise ErroDaApi(
-            401, "nao_autorizado", "Token ausente ou inválido.", {"WWW-Authenticate": "Bearer"}
-        )
+    if not sessao_vale(sessao or "", servicos.config.resumo_da_senha, servicos.relogio()):
+        raise ErroDaApi(401, "sem_sessao", "Entre com a senha para continuar.")
 
 
 def _tokens_iguais(recebido: str, esperado: str) -> bool:
@@ -99,7 +110,7 @@ def _tokens_iguais(recebido: str, esperado: str) -> bool:
 def _erros(*status: int) -> dict[int | str, dict[str, Any]]:
     descricoes = {
         400: "Chalé desconhecido",
-        401: "Token ausente ou inválido",
+        401: "Senha errada, ou sessão ausente ou vencida",
         404: "Não encontrado",
         409: "As datas estão ocupadas ou o pedido foi cancelado",
         422: "Datas ou campos inválidos",
@@ -111,7 +122,7 @@ def _erros(*status: int) -> dict[int | str, dict[str, Any]]:
 
 publicas = APIRouter()
 da_anfitria = APIRouter(
-    prefix="/api/v1/admin",
+    prefix=ROTAS_DA_ANFITRIA,
     tags=["Anfitriã"],
     dependencies=[Depends(_exigir_anfitria)],
     responses=_erros(401, 503),
@@ -178,6 +189,41 @@ async def criar_pedido(novo: NovoPedido, servicos: ServicosDaApi) -> PedidoCriad
         expira_em=pedido.expira_em,
         cotacao=_montar_cotacao(servicos.tabela, novo.chale, estadia, valores, None),
         whatsapp_base_url=link_do_whatsapp(servicos.config.numero_do_whatsapp, pedido),
+    )
+
+
+@publicas.post(
+    f"{ROTAS_DA_ANFITRIA}/sessao",
+    tags=["Anfitriã"],
+    summary="Entra com a senha",
+    status_code=204,
+    dependencies=[Depends(_limitar_senhas)],
+    responses=_erros(401, 422, 429),
+)
+async def entrar(nova: NovaSessao, resposta: Response, servicos: ServicosDaApi) -> None:
+    """Devolve um cookie que vale por 12 horas e que o JavaScript da página não consegue ler."""
+    resumo = servicos.config.resumo_da_senha
+    # O scrypt é lento de propósito. Em outra thread, ele não segura as outras visitas.
+    if not await asyncio.to_thread(senha_confere, nova.senha, resumo):
+        raise ErroDaApi(401, "senha_errada", "Senha errada.")
+    resposta.set_cookie(
+        COOKIE,
+        abrir_sessao(resumo, servicos.relogio()),
+        max_age=int(DURACAO.total_seconds()),
+        path=ROTAS_DA_ANFITRIA,
+        secure=True,
+        httponly=True,
+        samesite="strict",
+    )
+
+
+@publicas.delete(
+    f"{ROTAS_DA_ANFITRIA}/sessao", tags=["Anfitriã"], summary="Encerra a sessão", status_code=204
+)
+async def sair(resposta: Response) -> None:
+    """Apaga o cookie do navegador. Pode repetir sem efeito."""
+    resposta.delete_cookie(
+        COOKIE, path=ROTAS_DA_ANFITRIA, secure=True, httponly=True, samesite="strict"
     )
 
 

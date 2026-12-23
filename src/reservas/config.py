@@ -6,6 +6,7 @@ from pathlib import Path
 
 from reservas.dominio.chales import Chale
 from reservas.dominio.pedidos import Origem
+from reservas.sessao import e_resumo
 
 RAIZ = Path(__file__).resolve().parents[2]
 PASTA_SQL = RAIZ / "sql"
@@ -25,7 +26,7 @@ class Fonte:
 class Config:
     url_do_banco: str = field(repr=False)
     numero_do_whatsapp: str
-    token_admin: str = field(default="", repr=False)
+    resumo_da_senha: str = field(default="", repr=False)
     tokens_ics: Mapping[str, str] = field(default_factory=dict, repr=False)
     fontes: tuple[Fonte, ...] = ()
     origens_permitidas: tuple[str, ...] = ()
@@ -36,10 +37,15 @@ class Config:
         if faltando:
             raise ValueError(f"defina as variáveis de ambiente: {', '.join(faltando)}")
 
+        resumo_da_senha = ambiente.get("ADMIN_SENHA_SCRYPT", "")
+        if resumo_da_senha and not e_resumo(resumo_da_senha):
+            # Sem mostrar o valor, que pode ser a própria senha.
+            raise ValueError("gere o ADMIN_SENHA_SCRYPT com python3 src/reservas/sessao.py")
+
         return cls(
             url_do_banco=ambiente["DATABASE_URL"],
             numero_do_whatsapp=ambiente["WHATSAPP_NUMERO"],
-            token_admin=ambiente.get("ADMIN_TOKEN", ""),
+            resumo_da_senha=resumo_da_senha,
             tokens_ics={
                 chale: token
                 for chale in Chale

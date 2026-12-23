@@ -67,6 +67,20 @@ O FastAPI manda as rotas síncronas para outra thread. A consulta ao banco leva 
 
 O limite de pedidos por visitante vive na memória. Com dois processos, cada um teria a sua contagem. Para usar mais de um, leve o contador para o PostgreSQL antes.
 
+## A sessão da anfitriã fica em um cookie, e não no `localStorage`
+
+Qualquer JavaScript que rode na página lê o `localStorage`. Se um pacote de terceiros for comprometido, ele leva a sessão embora. Um cookie `HttpOnly` não aparece em `document.cookie`, e o navegador o envia sozinho.
+
+- `Secure` impede o envio sem HTTPS. O navegador abre exceção para `localhost`.
+- `SameSite=Strict` impede que outro site aproveite a sessão para confirmar ou cancelar um pedido.
+- `Path=/api/v1/admin` deixa o cookie fora das rotas do hóspede.
+
+O cookie guarda a hora em que a sessão vence e uma assinatura HMAC-SHA256. A API confere os dois sem consultar o banco. A chave da assinatura é o próprio resultado do `scrypt`, então não há outro segredo para configurar, e trocar a senha encerra todas as sessões.
+
+O preço dessa escolha é que **Sair** só apaga o cookie do navegador. Uma cópia dele valeria até completar 12 horas. Para derrubá-la antes, troque a senha.
+
+O servidor recebe só o resultado do `scrypt`, em `ADMIN_SENHA_SCRYPT`. Se alguém colar a própria senha ali, a API não inicia e não mostra o valor. São cinco tentativas por endereço a cada 15 minutos, contadas antes do `scrypt`, que gasta 16 MiB em cada uma.
+
 ## Os segredos não chegam ao log
 
 O link de uma agenda do Airbnb é secreto, porque quem o tem lê todas as reservas. O link que a API exporta também leva um token.
@@ -75,7 +89,7 @@ O link de uma agenda do Airbnb é secreto, porque quem o tem lê todas as reserv
 - O httpx registra cada endereço em `INFO`, então o log dele fica em `WARNING`.
 - O log de acesso do uvicorn fica desligado.
 - O Caddy registra o endereço quando a API não responde. Um filtro no [Caddyfile](../infra/Caddyfile) corta o token.
-- Um token que não foi configurado não abre nada.
+- Uma senha ou um token que não foi configurado não abre nada.
 
 ## Só o site da pousada chama a API pelo navegador
 

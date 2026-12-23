@@ -11,8 +11,7 @@ from fastapi import FastAPI
 from reservas.config import Config
 from reservas.db import Pool
 from reservas.main import criar_app
-from tests.conftest import Relogio, cliente_de
-from tests.test_api import ANFITRIA
+from tests.conftest import ANFITRIA, Relogio, cliente_de
 
 pytestmark = pytest.mark.anyio
 

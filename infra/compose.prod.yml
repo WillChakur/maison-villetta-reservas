@@ -31,7 +31,7 @@ services:
       FORWARDED_ALLOW_IPS: "*"
       WHATSAPP_NUMERO: ${WHATSAPP_NUMERO:?preencha no .env}
       ORIGENS_PERMITIDAS: ${ORIGENS_PERMITIDAS:?preencha no .env}
-      ADMIN_TOKEN: ${ADMIN_TOKEN:?preencha no .env}
+      ADMIN_SENHA_SCRYPT: ${ADMIN_SENHA_SCRYPT:?preencha no .env}
       ICS_TOKEN_MAISON: ${ICS_TOKEN_MAISON:?preencha no .env}
       ICS_TOKEN_VILLETTA: ${ICS_TOKEN_VILLETTA:?preencha no .env}
       ICS_TOKEN_PIEMONT: ${ICS_TOKEN_PIEMONT:?preencha no .env}

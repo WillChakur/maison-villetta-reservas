@@ -27,6 +27,14 @@ Gere um valor diferente para a senha do banco e para cada token:
 python3 -c "import secrets; print(secrets.token_urlsafe(32))"
 ```
 
+Escolha a senha da anfitriã. O comando pergunta a senha e escreve a linha para o `.env`:
+
+```sh
+python3 src/reservas/sessao.py
+```
+
+Guarde a senha em um gerenciador. O servidor só conhece o resultado do `scrypt`, que não volta a ser a senha.
+
 Em `ORIGENS_PERMITIDAS`, escreva o endereço do site, com `https://` e sem barra no final. O navegador bloqueia a chamada do site se esse valor estiver errado.
 
 ## 3. Inicie os serviços
@@ -71,12 +79,7 @@ O Airbnb passa a bloquear as datas das reservas diretas confirmadas. Ele busca o
 
 ## Confirmar ou cancelar um pedido
 
-Abra `/docs`, clique em **Authorize**, cole o `ADMIN_TOKEN` e use as rotas da seção **Anfitriã** com o código que chegou no WhatsApp. Pelo terminal:
-
-```sh
-curl -X POST -H "Authorization: Bearer $ADMIN_TOKEN" \
-    https://api.exemplo.com.br/api/v1/admin/pedidos/MV-7K2Q/confirmar
-```
+Abra `/docs` e execute `POST /api/v1/admin/sessao` com a senha. O navegador guarda a sessão por 12 horas. Depois use as rotas da seção **Anfitriã** com o código que chegou no WhatsApp.
 
 ## Fazer e restaurar uma cópia do banco
 

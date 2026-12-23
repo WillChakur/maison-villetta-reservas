@@ -4,6 +4,7 @@ from reservas.config import Config
 from reservas.dominio.chales import Chale
 from reservas.dominio.pedidos import Origem
 from reservas.limites import LimitePorVisitante
+from reservas.sessao import resumir_senha
 
 
 class Cronometro:
@@ -61,15 +62,27 @@ def test_config_diz_quais_variaveis_faltam() -> None:
         Config.do_ambiente({})
 
 
+def test_config_recusa_a_senha_em_texto_puro_sem_mostrar_qual_e() -> None:
+    ambiente = {"DATABASE_URL": "postgresql://banco", "WHATSAPP_NUMERO": "5511900000000"}
+
+    with pytest.raises(ValueError, match="ADMIN_SENHA_SCRYPT") as erro:
+        Config.do_ambiente(ambiente | {"ADMIN_SENHA_SCRYPT": "minha senha"})
+
+    assert "minha senha" not in str(erro.value)
+    assert Config.do_ambiente(ambiente | {"ADMIN_SENHA_SCRYPT": resumir_senha("minha senha")})
+
+
 def test_segredos_nao_aparecem_quando_a_config_e_impressa() -> None:
+    resumo = resumir_senha("minha senha")
     config = Config.do_ambiente(
         {
             "DATABASE_URL": "postgresql://reservas:SEGREDO@db/reservas",
             "WHATSAPP_NUMERO": "5511900000000",
-            "ADMIN_TOKEN": "SEGREDO",
+            "ADMIN_SENHA_SCRYPT": resumo,
             "ICS_TOKEN_MAISON": "SEGREDO",
             "ICAL_MAISON_AIRBNB": "https://airbnb.test/1.ics?t=SEGREDO",
         }
     )
 
     assert "SEGREDO" not in repr(config)
+    assert resumo not in repr(config)

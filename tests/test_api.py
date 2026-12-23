@@ -18,11 +18,14 @@ from reservas.dominio.chales import Chale
 from reservas.dominio.datas import Estadia
 from reservas.dominio.ical import EventoExterno, ler_calendario
 from reservas.repositorio import Repositorio
+from reservas.sessao import abrir_sessao, resumir_senha
 from tests.conftest import (
+    ANFITRIA,
     FONTE_AIRBNB,
     FONTE_GOOGLE,
+    RESUMO_DA_SENHA,
+    SENHA,
     SERVIDOR,
-    TOKEN_ADMIN,
     TOKEN_ICS,
     AbrirApi,
     Cliente,
@@ -31,7 +34,6 @@ from tests.conftest import (
 
 pytestmark = pytest.mark.anyio
 
-ANFITRIA = {"Authorization": f"Bearer {TOKEN_ADMIN}"}
 CALENDARIO_MAISON = f"/calendarios/maison/{TOKEN_ICS}-maison.ics"
 
 
@@ -49,6 +51,10 @@ async def administrar(api: Cliente, codigo: str, acao: str) -> httpx.Response:
 
 async def bloquear(api: Cliente, **mudancas: Any) -> httpx.Response:
     return await api.post("/api/v1/admin/bloqueios", json=estadia() | mudancas, headers=ANFITRIA)
+
+
+async def entrar(api: Cliente, senha: str = SENHA) -> httpx.Response:
+    return await api.post("/api/v1/admin/sessao", json={"senha": senha})
 
 
 async def listar(api: Cliente) -> list[dict[str, Any]]:
@@ -431,36 +437,117 @@ class TestAnfitria:
     async def test_pedido_que_nao_existe(self, api: Cliente, acao: str) -> None:
         assert (await administrar(api, "MV-ZZZZ", acao)).status_code == 404
 
-    @pytest.mark.parametrize(
-        "cabecalhos",
-        [
-            {},
-            {"Authorization": "Bearer errado"},
-            {"Authorization": "Bearer "},
-            {"Authorization": TOKEN_ADMIN},
-            {"Authorization": b"Bearer \xe7\xe3o"},
-        ],
-        ids=["ausente", "errado", "vazio", "sem-bearer", "com-acento"],
-    )
-    async def test_sem_o_token_certo_da_401(self, api: Cliente, cabecalhos: Any) -> None:
-        codigo = (await pedir(api)).json()["codigo"]
 
-        resposta = await api.post(f"/api/v1/admin/pedidos/{codigo}/confirmar", headers=cabecalhos)
+class TestSessao:
+    async def test_a_senha_certa_abre_as_rotas_por_12_horas(
+        self, api: Cliente, relogio: Relogio
+    ) -> None:
+        assert (await api.get("/api/v1/admin/pedidos")).status_code == 401
+
+        assert (await entrar(api)).status_code == 204
+
+        relogio.avancar(hours=11, minutes=59, seconds=59)
+        assert (await api.get("/api/v1/admin/pedidos")).status_code == 200
+        relogio.avancar(seconds=1)
+        vencida = await api.get("/api/v1/admin/pedidos")
+        assert (vencida.status_code, vencida.json()["codigo"]) == (401, "sem_sessao")
+
+    async def test_o_cookie_fica_fora_do_alcance_da_pagina_e_de_outros_sites(
+        self, api: Cliente
+    ) -> None:
+        [cookie] = (await entrar(api)).headers.get_list("Set-Cookie")
+
+        _, *atributos = cookie.split("; ")
+        assert {atributo.lower() for atributo in atributos} == {
+            "httponly",
+            "secure",
+            "samesite=strict",
+            "path=/api/v1/admin",
+            "max-age=43200",
+        }
+
+    @pytest.mark.parametrize("senha", ["errada", "", SENHA.upper(), f"{SENHA} "])
+    async def test_senha_errada_da_401(self, api: Cliente, senha: str) -> None:
+        resposta = await entrar(api, senha)
+
+        assert (resposta.status_code, resposta.json()["codigo"]) == (401, "senha_errada")
+        assert "Set-Cookie" not in resposta.headers
+        assert (await api.get("/api/v1/admin/pedidos")).status_code == 401
+
+    @pytest.mark.parametrize(
+        ("metodo", "rota"),
+        [
+            ("GET", "/pedidos"),
+            ("POST", "/pedidos/MV-AAAA/confirmar"),
+            ("POST", "/pedidos/MV-AAAA/cancelar"),
+            ("POST", "/bloqueios"),
+        ],
+    )
+    async def test_toda_rota_da_anfitria_exige_a_sessao(
+        self, api: Cliente, metodo: str, rota: str
+    ) -> None:
+        resposta = await api.request(metodo, f"/api/v1/admin{rota}", json=estadia())
 
         assert resposta.status_code == 401
-        assert resposta.headers["WWW-Authenticate"] == "Bearer"
 
-    async def test_token_nao_configurado_nao_abre_as_rotas(
-        self, abrir_api: AbrirApi, config: Config
+    async def test_cookie_alterado_da_401(self, api: Cliente, relogio: Relogio) -> None:
+        vence, assinatura = abrir_sessao(RESUMO_DA_SENHA, relogio()).split(".")
+        de_outra_senha = abrir_sessao(resumir_senha(SENHA), relogio())
+        falsos = [
+            "",
+            ".",
+            vence,
+            f"{vence}.",
+            f"{int(vence) + 3600}.{assinatura}",
+            f"{vence}.{assinatura[:-1]}{'0' if assinatura[-1] != '0' else '1'}",
+            f"amanhã.{assinatura}",
+            de_outra_senha,
+        ]
+
+        respostas = [
+            await api.get("/api/v1/admin/pedidos", headers={b"Cookie": f"sessao={falso}".encode()})
+            for falso in falsos
+        ]
+        certo = await api.get(
+            "/api/v1/admin/pedidos", headers={"Cookie": f"sessao={vence}.{assinatura}"}
+        )
+
+        assert [r.status_code for r in respostas] == [401] * len(falsos)
+        assert certo.status_code == 200
+
+    async def test_sexta_tentativa_da_429_mesmo_com_a_senha_certa(self, api: Cliente) -> None:
+        respostas = [await entrar(api, "errada") for _ in range(5)]
+        sexta = await entrar(api)
+
+        assert [r.status_code for r in respostas] == [401] * 5
+        assert (sexta.status_code, sexta.json()["codigo"]) == (429, "muitas_tentativas")
+        assert 0 < int(sexta.headers["Retry-After"]) <= 900
+        assert (await pedir(api)).status_code == 201
+
+    async def test_sair_encerra_a_sessao(self, api: Cliente) -> None:
+        await entrar(api)
+
+        saidas = [await api.delete("/api/v1/admin/sessao") for _ in range(2)]
+
+        assert [r.status_code for r in saidas] == [204, 204]
+        assert (await api.get("/api/v1/admin/pedidos")).status_code == 401
+
+    async def test_senha_e_tokens_nao_configurados_nao_abrem_nada(
+        self, abrir_api: AbrirApi, config: Config, relogio: Relogio
     ) -> None:
-        sem_tokens = dataclasses.replace(config, token_admin="", tokens_ics={})
-        async with abrir_api(sem_tokens) as api:
-            admin = await api.post(
-                "/api/v1/admin/pedidos/MV-AAAA/confirmar", headers={"Authorization": "Bearer "}
-            )
-            calendario = await api.get("/calendarios/maison/.ics")
+        sem_segredos = dataclasses.replace(config, resumo_da_senha="", tokens_ics={})
+        assinada_com_chave_vazia = abrir_sessao("", relogio())
+        async with abrir_api(sem_segredos) as api:
+            respostas = [
+                await entrar(api, ""),
+                await api.get(
+                    "/api/v1/admin/pedidos",
+                    headers={"Cookie": f"sessao={assinada_com_chave_vazia}"},
+                ),
+                await api.get("/calendarios/maison/.ics"),
+            ]
 
-        assert (admin.status_code, calendario.status_code) == (401, 404)
+        assert [r.status_code for r in respostas] == [401, 401, 404]
 
 
 class TestLista:

@@ -28,7 +28,8 @@ services:
     environment:
       DATABASE_URL: postgresql://reservas:${POSTGRES_PASSWORD:-local}@db:5432/reservas
       WHATSAPP_NUMERO: ${WHATSAPP_NUMERO:-5511900000000}
-      ADMIN_TOKEN: ${ADMIN_TOKEN:-token-local-da-anfitria}
+      # A senha local é senha-local-da-anfitria.
+      ADMIN_SENHA_SCRYPT: ${ADMIN_SENHA_SCRYPT:-7f316cbe87f342bf6165ce69264ac4ae:f71af8c947c8db249c3bdc3a7c8790a90675101f7df6dde49d5e9fa0a0b663954fef5c8d3e982c28b35775c6170482b8397e50101913feb347d15eea25cd5195}
       ORIGENS_PERMITIDAS: ${ORIGENS_PERMITIDAS:-http://localhost:4321}
       ICS_TOKEN_MAISON: ${ICS_TOKEN_MAISON:-token-local-maison}
       ICS_TOKEN_VILLETTA: ${ICS_TOKEN_VILLETTA:-token-local-villetta}

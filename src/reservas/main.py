@@ -32,6 +32,7 @@ from reservas.sincronizacao import criar_cliente, sincronizar_tudo
 
 SEGUNDOS_ENTRE_SINCRONIZACOES = 15 * 60
 PEDIDOS_POR_VISITANTE = 10
+SENHAS_POR_VISITANTE = 5
 JANELA_DO_LIMITE = 15 * 60
 
 CABECALHOS = {
@@ -78,7 +79,8 @@ def criar_app(
                 config=config,
                 repositorio=repositorio,
                 tabela=carregar_tabela(TABELA_DE_PRECOS),
-                limite=LimitePorVisitante(PEDIDOS_POR_VISITANTE, JANELA_DO_LIMITE),
+                limite_de_pedidos=LimitePorVisitante(PEDIDOS_POR_VISITANTE, JANELA_DO_LIMITE),
+                limite_de_senhas=LimitePorVisitante(SENHAS_POR_VISITANTE, JANELA_DO_LIMITE),
                 relogio=relogio,
             )
             sincronizacao = asyncio.create_task(

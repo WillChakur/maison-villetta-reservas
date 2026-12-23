@@ -4,6 +4,8 @@
 
 Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido e bloqueia datas em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb e o Google Agenda.
 
+[Abra a demonstração](https://reservas.nuvistudio.com.br), faça um pedido como hóspede e confirme no [painel da anfitriã](https://reservas.nuvistudio.com.br/painel/), que mostra a senha na própria tela. Os dados são inventados e recomeçam às 4h.
+
 <img src="docs/imagens/hospede.png" alt="Tela do hóspede no celular, com o calendário e o preço" width="300"> <img src="docs/imagens/painel.png" alt="Painel da anfitriã no celular, com um pedido no prazo e outro vencido" width="300">
 
 ## O problema
@@ -144,8 +146,8 @@ docs/               decisões, medições e publicação
 
 ## Situação do projeto
 
-A API, a tela do hóspede, o painel e a demonstração estão prontos para publicar e ainda não estão no ar. O site continua com o PHP. Para a pousada usar o sistema, faltam o servidor com o domínio, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os passos.
+A demonstração está no ar, em um servidor da AWS em São Paulo. A pousada ainda não usa o sistema, e o site continua com o PHP. Para isso faltam um servidor só dela, a comparação com as agendas reais e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os passos.
 
 ## Uso de IA
 
-O Claude Code, da Anthropic, escreveu o código, os testes e a documentação deste repositório em dezembro de 2026, a partir da especificação do projeto de William Chakur. A versão escrita à mão está em outro repositório.
+O Claude Code, da Anthropic, escreveu o código, os testes e a documentação deste repositório em dezembro de 2026, a partir da especificação do projeto de William Chakur. Uma versão escrita à mão está no começo, em outro repositório.

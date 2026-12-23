@@ -2,33 +2,43 @@
 
 São duas instalações. A demonstração tem dados inventados e qualquer pessoa pode mexer nela. A da pousada recebe os pedidos de verdade. As duas usam as portas 80 e 443, então cada uma precisa do próprio servidor.
 
-A demonstração, os passos 2 a 4 da pousada, a cópia e a restauração do banco foram testados em um computador, com `localhost` como domínio e agendas inventadas. Nenhum foi executado ainda em um servidor público.
+A demonstração está no ar em <https://reservas.nuvistudio.com.br> desde 23/12/2026, instalada com este guia. Os passos 2 a 4 da pousada, a cópia e a restauração do banco só foram testados em um computador, com `localhost` como domínio e agendas inventadas.
 
 ## Antes de começar
 
-- Tenha um servidor Linux com Docker e o plugin Compose. Abra as portas 80 e 443 nele. Um servidor com 1 GB de memória deve bastar. A demonstração inteira usa cerca de 140 MB, e montar as telas chega a 313 MB.
+- Tenha um servidor com Ubuntu 24.04, 1 GB de memória e as portas 80 e 443 abertas. Montar as telas chega a 640 MB, mais do que sobra em um servidor desse tamanho. Por isso o instalador da demonstração cria 1 GB de swap.
+- Para o sistema da pousada, crie o swap e instale o Docker antes. Os comandos são os do começo de [instalar_demonstracao.sh](../infra/instalar_demonstracao.sh).
 - Crie um registro DNS do tipo `A` que aponte o subdomínio para o servidor. Não crie um `AAAA`: em IPv6 o Docker pode esconder o endereço do visitante, e o limite de pedidos contaria todos como um só.
 
 ## Publicar a demonstração
 
-Baixe o projeto no servidor e escreva o subdomínio em `infra/.env`. A demonstração não precisa de mais nada:
+Crie um servidor vazio com Ubuntu 24.04 e aponte o subdomínio para ele. Depois rode o instalador no servidor. Ele instala o Docker, baixa o projeto em `/opt/reservas` e põe a demonstração no ar:
 
 ```sh
-git clone <endereço do repositório> reservas
-cd reservas
-echo "DOMINIO=demonstracao.exemplo.com.br" > infra/.env
-docker compose -f infra/compose.demo.yml up -d --build --wait
+curl -fsSLO https://raw.githubusercontent.com/WillChakur/maison-villetta-reservas/main/infra/instalar_demonstracao.sh
+sudo DOMINIO=demonstracao.exemplo.com.br sh instalar_demonstracao.sh
 ```
 
-O Caddy pede o certificado HTTPS sozinho na primeira visita. Abra `https://demonstracao.exemplo.com.br` no celular, fora do Wi-Fi de casa, faça um pedido e confirme no painel com a senha que a tela mostra. Depois reinicie o servidor. A demonstração volta sozinha, com os seis pedidos de exemplo.
+O Caddy pede o certificado HTTPS sozinho. Abra `https://demonstracao.exemplo.com.br` no celular, fora do Wi-Fi de casa, faça um pedido e confirme no painel com a senha que a tela mostra. Depois reinicie o servidor. A demonstração volta sozinha, com os seis pedidos de exemplo.
 
 Os dados recomeçam às 4h, no horário de Brasília. Para limpar antes disso:
 
 ```sh
-docker compose -f infra/compose.demo.yml restart pedidos-de-exemplo
+sudo docker compose -f /opt/reservas/infra/compose.demo.yml restart pedidos-de-exemplo
 ```
 
-O banco da demonstração não precisa de cópia de segurança, porque tudo nele é recriado. Para atualizar, use `git pull` e repita o `up`.
+O banco da demonstração não precisa de cópia de segurança, porque tudo nele é recriado. Para atualizar, rode o instalador de novo.
+
+### Na AWS Lightsail
+
+A demonstração usa o plano de 1 GB, que custava US$ 7 por mês em dezembro de 2026. A instalação levou 91 segundos.
+
+1. Ao criar a conta, use o cadastro avançado. O simples põe quem mora no Brasil em um servidor de Ohio.
+2. Crie a instância na região de São Paulo, com Ubuntu 24.04 sem aplicativos, e envie a sua chave SSH pública.
+3. Em **Networking**, prenda um IP fixo. Sem ele, o endereço muda quando a instância é desligada.
+4. Em **Firewall rules**, adicione HTTPS. O Lightsail só abre as portas 22 e 80.
+5. Crie o registro `A` com o IP fixo e rode o instalador.
+6. Rode `sudo apt upgrade` e reinicie. A demonstração voltou sozinha em 26 segundos.
 
 ## Publicar o sistema da pousada
 

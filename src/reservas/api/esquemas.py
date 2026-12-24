@@ -106,7 +106,9 @@ class NovaSessao(_Modelo):
     senha: str
 
 
-class NovoBloqueio(_Modelo):
+class NoitesDoChale(_Modelo):
+    """O que a anfitriã marca no calendário: uma reserva que ela já fechou ou um bloqueio."""
+
     model_config = ConfigDict(extra="forbid")
 
     chale: Chale
@@ -115,7 +117,7 @@ class NovoBloqueio(_Modelo):
 
 
 class PedidoDaAnfitria(_Modelo):
-    """Um pedido, uma reserva direta ou um bloqueio, que não tem pessoas nem valores."""
+    """Um pedido, uma reserva ou um bloqueio. Só o que o hóspede pediu tem pessoas e valores."""
 
     codigo: str
     origem: Origem

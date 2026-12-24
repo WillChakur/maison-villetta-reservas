@@ -1,5 +1,5 @@
 import { expect, type Page, test } from "@playwright/test";
-import { somarDias } from "../src/datas.ts";
+import { diaCurto, somarDias } from "../src/datas.ts";
 import { dia, type Esquemas, escolherDatas, mostrarMes, noitesLivres } from "./apoio.ts";
 
 // Um teste por vez: eles dividem a mesma lista, e a API aceita dez pedidos por visitante.
@@ -45,8 +45,8 @@ async function abrirPainel(page: Page) {
 }
 
 const grupo = (page: Page, nome: string) => page.getByRole("region", { name: nome });
-const reserva = (page: Page, nome: string, codigo: string) =>
-  grupo(page, nome).getByRole("listitem").filter({ hasText: codigo });
+const reserva = (page: Page, nome: string, texto: string) =>
+  grupo(page, nome).getByRole("listitem").filter({ hasText: texto });
 const botao = (page: Page, nome: string) => page.getByRole("button", { name: nome });
 
 test("o pedido feito na tela do hóspede aparece sozinho no painel", async ({ page, context }) => {
@@ -174,6 +174,34 @@ test("as datas bloqueadas no calendário somem para o hóspede e voltam ao liber
     }
     return situacoes;
   }
+});
+
+test("a venda fechada no WhatsApp entra como reserva confirmada e fecha as noites", async ({
+  page,
+}) => {
+  const livres = await noitesLivres(page.request, "villetta");
+  const saida = somarDias(livres.entrada, 2);
+  await abrirPainel(page);
+  await page.getByRole("radio", { name: "Villetta" }).check();
+  await escolherDatas(page, livres.entrada, saida);
+  await botao(page, "Anotar reserva de 2 noites no Villetta").click();
+  await expect(page.getByRole("alert")).toHaveText("Reserva anotada no Villetta.");
+  await expect(dia(page, livres.entrada)).toHaveAttribute("data-situacao", "ocupada");
+  expect((await noitesLivres(page.request, "villetta")).entrada > livres.entrada).toBe(true);
+
+  const anotada = reserva(
+    page,
+    "Reservas confirmadas",
+    `${diaCurto(livres.entrada)}, a ${diaCurto(saida)}`,
+  ).filter({ hasText: "Villetta" });
+  await expect(anotada).toContainText("2 noites");
+  await expect(anotada).not.toContainText("R$");
+  const codigo = await anotada.locator(".codigo").innerText();
+  await botao(page, `Cancelar ${codigo}`).click();
+  await page.clock.runFor(TEMPO_DE_REACAO);
+  await botao(page, "Sim, cancelar").click();
+  await expect(page.getByRole("alert")).toHaveText(`Reserva ${codigo} cancelada.`);
+  expect(await noitesLivres(page.request, "villetta")).toEqual(livres);
 });
 
 test("uma leitura lenta não traz de volta a lista de antes da confirmação", async ({ page }) => {

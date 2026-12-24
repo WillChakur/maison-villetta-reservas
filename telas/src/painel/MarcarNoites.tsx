@@ -22,30 +22,30 @@ type Props = {
   agenda: Agenda;
   bloqueios: PedidoDaAnfitria[];
   agindo: string;
-  aoBloquear: (entrada: Dia, saida: Dia) => void;
+  aoMarcar: (marca: Marca, entrada: Dia, saida: Dia) => void;
   aoLiberar: (bloqueio: PedidoDaAnfitria) => void;
 };
 
-/** O alvo de uma ação que ainda não tem código. */
-export const BLOQUEIO_NOVO = "bloqueio novo";
+/** O que as noites escolhidas viram. É também o alvo da ação, que ainda não tem código. */
+export type Marca = "reserva" | "bloqueio";
 
-export function BloquearDatas(props: Props) {
-  const { chale, aoTrocar, agenda, bloqueios, agindo, aoBloquear, aoLiberar } = props;
+export function MarcarNoites(props: Props) {
+  const { chale, aoTrocar, agenda, bloqueios, agindo, aoMarcar, aoLiberar } = props;
   const [selecao, setSelecao] = useState<Selecao>(NADA);
-  const botao = useRef<HTMLButtonElement>(null);
+  const botoes = useRef<HTMLDivElement>(null);
   const { nome } = CHALES[chale];
 
   const janela = agenda.estado === "pronta" ? janelaDe(agenda.ocupado) : null;
-  // Depois de bloquear, as datas aparecem ocupadas e a escolha deixa de caber sozinha.
+  // Depois de marcar, as datas aparecem ocupadas e a escolha deixa de caber sozinha.
   const visivel = janela && cabe(selecao, janela) ? selecao : NADA;
 
   const bloqueioDo = (dia: Dia) =>
     bloqueios.find((b) => b.chale === chale && b.entrada <= dia && dia < b.saida);
 
   return (
-    <div className="bloquear">
+    <div className="marcar">
       <fieldset className="opcoes">
-        <legend>Bloquear datas do chalé</legend>
+        <legend>Chalé</legend>
         {TODOS_OS_CHALES.map((opcao) => (
           <label key={opcao} className="opcao">
             <input
@@ -79,7 +79,7 @@ export function BloquearDatas(props: Props) {
               const bloqueio = bloqueioDo(dia);
               if (nova === visivel && bloqueio) return aoLiberar(bloqueio);
               flushSync(() => setSelecao(nova));
-              botao.current?.scrollIntoView({ block: "nearest" });
+              botoes.current?.scrollIntoView({ block: "nearest" });
             }}
           />
           <ul className="legenda">
@@ -88,17 +88,28 @@ export function BloquearDatas(props: Props) {
             <li data-situacao="bloqueada">Bloqueado, toque para liberar</li>
           </ul>
           {visivel.fase === "completa" && (
-            <button
-              type="button"
-              className="botao"
-              ref={botao}
-              aria-disabled={agindo !== ""}
-              onClick={() => aoBloquear(visivel.entrada, visivel.saida)}
-            >
-              {agindo === BLOQUEIO_NOVO
-                ? "Aguarde…"
-                : `Bloquear ${noites(visivel.entrada, visivel.saida)} no ${nome}`}
-            </button>
+            <div ref={botoes}>
+              <button
+                type="button"
+                className="botao"
+                aria-disabled={agindo !== ""}
+                onClick={() => aoMarcar("reserva", visivel.entrada, visivel.saida)}
+              >
+                {agindo === "reserva"
+                  ? "Aguarde…"
+                  : `Anotar reserva de ${noites(visivel.entrada, visivel.saida)} no ${nome}`}
+              </button>
+              <button
+                type="button"
+                className="botao botao-claro"
+                aria-disabled={agindo !== ""}
+                onClick={() => aoMarcar("bloqueio", visivel.entrada, visivel.saida)}
+              >
+                {agindo === "bloqueio"
+                  ? "Aguarde…"
+                  : `Bloquear ${noites(visivel.entrada, visivel.saida)} no ${nome}`}
+              </button>
+            </div>
           )}
         </>
       )}
@@ -110,10 +121,10 @@ const noites = (entrada: Dia, saida: Dia) =>
   contar(contarNoites(entrada, saida), "noite", "noites");
 
 function instrucao(selecao: Selecao): string {
-  if (selecao.fase === "vazia") return "Toque na primeira noite que vai ficar fechada.";
+  if (selecao.fase === "vazia") return "Toque na primeira noite.";
   if (selecao.fase === "entrada") {
-    return `Fecha ${diaCurto(selecao.entrada)}. Agora toque no dia em que o chalé reabre.`;
+    return `Começa ${diaCurto(selecao.entrada)}. Agora toque no dia em que o chalé fica livre.`;
   }
   const { saida } = selecao;
-  return `A última noite fechada é ${diaCurto(somarDias(saida, -1))}. O chalé reabre ${diaCurto(saida)}.`;
+  return `A última noite é ${diaCurto(somarDias(saida, -1))}. O chalé fica livre ${diaCurto(saida)}.`;
 }

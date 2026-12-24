@@ -20,11 +20,13 @@ Uma reserva do Airbnb, do Booking ou do Google já aconteceu. Recusar o registro
 
 Um bloqueio também nasce aqui. Ele é uma linha da mesma tabela, com a origem `bloqueio`, um código e as datas, sem hóspedes nem preço. A mesma restrição recusa um bloqueio em cima de uma reserva e uma reserva em cima de um bloqueio. `test_bloqueios_e_pedidos_no_mesmo_instante_so_um_consegue` disputa as mesmas noites com 25 de cada, e só um passa.
 
+A venda que a anfitriã fechou por fora, como no WhatsApp, também nasce aqui. O painel a anota como uma reserva direta já confirmada, só com o chalé e as datas. Um bloqueio seguraria as mesmas noites, mas o app da pousada diria que o chalé está fechado, e não alugado. Quando a noite já está ocupada, o painel recusa, porque a anfitriã está ali e pode resolver o conflito na hora. Só essa reserva dispensa as pessoas e o preço. O pedido do hóspede precisa dos dois, porque é com eles que a anfitriã confere o sinal.
+
 Sobra uma janela que o iCal não permite fechar. O Airbnb pode vender uma noite entre duas sincronizações, que acontecem a cada 15 minutos. Por isso o pedido só segura as datas, e quem confirma é a anfitriã.
 
 ## Um `CHECK` que resulta em `NULL` é aceito
 
-No SQL, `pessoas BETWEEN 1 AND 2` com `pessoas` nulo resulta em `NULL`, e o PostgreSQL aceita a linha. Na primeira versão, uma reserva direta sem número de pessoas e sem preço entrava no banco. Agora cada campo obrigatório tem um `IS NOT NULL` explícito, e `test_esquema.py` tenta gravar cada linha inválida.
+No SQL, `pessoas BETWEEN 1 AND 2` com `pessoas` nulo resulta em `NULL`, e o PostgreSQL aceita a linha. Na primeira versão, um pedido sem número de pessoas e sem preço entrava no banco. Agora cada campo obrigatório tem um `IS NOT NULL` explícito, e `test_esquema.py` tenta gravar cada linha inválida.
 
 ## O dia da saída de um hóspede é o dia da entrada de outro
 
@@ -75,7 +77,7 @@ A anfitriã usa o painel no celular. Ela pode tocar duas vezes, perder a conexã
 
 A rota não inverte um estado, ela leva o pedido até `confirmada`. Quando ele já está lá, a API devolve a mesma reserva e não grava nada. A trava do chalé põe duas confirmações simultâneas em fila, e a segunda encontra o trabalho feito. Cancelar segue a mesma regra. `painel.spec.ts` dá dois toques em **Confirmar** e depois confirma o mesmo pedido em outra aba.
 
-Bloquear datas não tem essa propriedade, porque cada chamada criaria um bloqueio. Ali quem protege é a restrição do banco. A segunda chamada encontra as noites ocupadas e recebe 409.
+Anotar uma reserva e bloquear datas não têm essa propriedade, porque cada chamada criaria outra linha. Ali quem protege é a restrição do banco. A segunda chamada encontra as noites ocupadas e recebe 409.
 
 ## O painel ignora o toque que mirava outro pedido
 
@@ -181,7 +183,7 @@ O PHP atual responde no mesmo endereço do site. O sistema vai ficar em um subdo
 
 ## Nenhum dado pessoal entra
 
-`POST /api/v1/pedidos` aceita só o chalé, as datas e o número de pessoas. Um campo a mais, como nome ou telefone, recebe 422. Dos calendários externos, que trazem nomes e finais de telefone, a API guarda só o identificador e as datas. A conversa com o hóspede continua no WhatsApp.
+`POST /api/v1/pedidos` aceita só o chalé, as datas e o número de pessoas. Um campo a mais, como nome ou telefone, recebe 422. A reserva que a anfitriã anota segue a mesma regra. Dos calendários externos, que trazem nomes e finais de telefone, a API guarda só o identificador e as datas. A conversa com o hóspede continua no WhatsApp.
 
 O nome é opcional e fica no navegador. A tela o junta à mensagem que a API devolveu, e um teste confere que ele não aparece em nenhuma requisição.
 

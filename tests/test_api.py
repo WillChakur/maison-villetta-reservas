@@ -1,7 +1,7 @@
 import asyncio
 import dataclasses
 import secrets
-from collections.abc import Iterator
+from collections.abc import Awaitable, Callable, Iterator
 from datetime import date, timedelta
 from typing import Any
 from urllib.parse import parse_qs, urlsplit
@@ -39,6 +39,8 @@ pytestmark = pytest.mark.anyio
 
 CALENDARIO_MAISON = f"/calendarios/maison/{TOKEN_ICS}-maison.ics"
 
+type Marcar = Callable[..., Awaitable[httpx.Response]]
+
 
 def estadia(entrada: str = "2027-01-15", saida: str = "2027-01-18") -> dict[str, Any]:
     return {"chale": "maison", "entrada": entrada, "saida": saida}
@@ -54,6 +56,10 @@ async def administrar(api: Cliente, codigo: str, acao: str) -> httpx.Response:
 
 async def bloquear(api: Cliente, **mudancas: Any) -> httpx.Response:
     return await api.post("/api/v1/admin/bloqueios", json=estadia() | mudancas, headers=ANFITRIA)
+
+
+async def anotar(api: Cliente, **mudancas: Any) -> httpx.Response:
+    return await api.post("/api/v1/admin/reservas", json=estadia() | mudancas, headers=ANFITRIA)
 
 
 async def entrar(api: Cliente, senha: str = SENHA) -> httpx.Response:
@@ -494,6 +500,7 @@ class TestSessao:
             ("POST", "/pedidos/MV-AAAA/confirmar"),
             ("POST", "/pedidos/MV-AAAA/cancelar"),
             ("POST", "/bloqueios"),
+            ("POST", "/reservas"),
         ],
     )
     async def test_toda_rota_da_anfitria_exige_a_sessao(
@@ -724,13 +731,79 @@ class TestBloqueio:
         assert await ocupado(api) == []
         assert ler_calendario((await api.get(CALENDARIO_MAISON)).content) == []
 
-    async def test_uma_noite_basta_mesmo_quando_a_estadia_minima_e_maior(
+
+class TestReservaAnotada:
+    """A venda que a anfitriã fechou por fora, como no WhatsApp, e marca no painel."""
+
+    async def test_ja_nasce_confirmada_em_todos_os_lugares(self, api: Cliente) -> None:
+        resposta = await anotar(api)
+        reserva = resposta.json()
+
+        assert resposta.status_code == 201
+        assert (reserva["origem"], reserva["estado"]) == ("direta", "confirmada")
+        assert (reserva["pessoas"], reserva["total"], reserva["sinal"]) == (None, None, None)
+        assert await listar(api) == [reserva]
+        assert await ocupado(api) == [["2027-01-15", "2027-01-18"]]
+        assert (await ocupacoes(api))["ocupacoes"] == [estadia() | {"origem": "direta"}]
+        calendario = await api.get(CALENDARIO_MAISON)
+        assert "SUMMARY:Reserva direta" in calendario.text
+        assert ler_calendario(calendario.content) == [
+            EventoExterno(
+                f"{reserva['codigo']}@maisonvilleta.com.br",
+                Estadia(date(2027, 1, 15), date(2027, 1, 18)),
+            )
+        ]
+
+    async def test_nao_divide_uma_noite_com_pedido_bloqueio_nem_outra_reserva(
         self, api: Cliente
+    ) -> None:
+        await pedir(api)
+        await bloquear(api, entrada="2027-01-18", saida="2027-01-20")
+        await anotar(api, entrada="2027-01-20", saida="2027-01-22")
+
+        em_cima = [
+            await anotar(api, entrada=entrada, saida=saida)
+            for entrada, saida in [
+                ("2027-01-17", "2027-01-18"),
+                ("2027-01-19", "2027-01-20"),
+                ("2027-01-21", "2027-01-23"),
+            ]
+        ]
+
+        assert [(r.status_code, r.json()["codigo"]) for r in em_cima] == [
+            (409, "datas_ocupadas")
+        ] * 3
+        assert await ocupado(api) == [["2027-01-15", "2027-01-22"]]
+
+    async def test_avisa_quando_o_airbnb_ja_vendeu_a_noite(
+        self, abrir_api: AbrirApi, com_airbnb: Config, importar: Any
+    ) -> None:
+        await importar(("2027-01-16", "2027-01-17"))
+
+        async with abrir_api(com_airbnb, sem_agendas()) as api:
+            assert (await anotar(api)).status_code == 409
+
+    async def test_cancelar_libera_as_datas_e_ela_nao_volta(self, api: Cliente) -> None:
+        codigo = (await anotar(api)).json()["codigo"]
+
+        cancelada = await administrar(api, codigo, "cancelar")
+
+        assert (cancelada.status_code, cancelada.json()["estado"]) == (200, "cancelada")
+        assert await ocupado(api) == []
+        assert (await administrar(api, codigo, "confirmar")).status_code == 409
+
+
+@pytest.mark.parametrize("marcar", [bloquear, anotar], ids=["bloqueio", "reserva"])
+class TestNoitesMarcadasPelaAnfitria:
+    """As regras de data que valem para o bloqueio e para a reserva anotada."""
+
+    async def test_uma_noite_basta_mesmo_quando_a_estadia_minima_e_maior(
+        self, api: Cliente, marcar: Marcar
     ) -> None:
         carnaval = {"entrada": "2027-02-06", "saida": "2027-02-07"}
 
         assert (await pedir(api, **carnaval)).json()["codigo"] == "estadia_minima"
-        assert (await bloquear(api, **carnaval)).status_code == 201
+        assert (await marcar(api, **carnaval)).status_code == 201
 
     @pytest.mark.parametrize(
         ("mudancas", "codigo"),
@@ -738,13 +811,13 @@ class TestBloqueio:
             ({"entrada": "2027-01-09"}, "entrada_no_passado"),
             ({"saida": "2027-01-15"}, "saida_antes_da_entrada"),
             ({"saida": "2028-01-12"}, "fora_da_agenda"),
-            ({"motivo": "pintura"}, "campos_invalidos"),
+            ({"nome": "Ana"}, "campos_invalidos"),
         ],
     )
     async def test_recusa_datas_fora_da_agenda_e_campos_a_mais(
-        self, api: Cliente, mudancas: dict[str, Any], codigo: str
+        self, api: Cliente, marcar: Marcar, mudancas: dict[str, Any], codigo: str
     ) -> None:
-        resposta = await bloquear(api, **mudancas)
+        resposta = await marcar(api, **mudancas)
 
         assert (resposta.status_code, resposta.json()["codigo"]) == (422, codigo)
         assert await listar(api) == []

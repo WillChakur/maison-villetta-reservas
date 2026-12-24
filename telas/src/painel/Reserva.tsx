@@ -18,7 +18,7 @@ export const datasDe = ({ origem, entrada, saida }: PedidoDaAnfitria) =>
     ? `fecha ${diaCurto(entrada)}, e reabre ${diaCurto(saida)}`
     : `${diaCurto(entrada)}, a ${diaCurto(saida)}`;
 
-/** Um pedido, uma reserva ou um bloqueio, que não tem hóspedes nem valores. */
+/** Um pedido, uma reserva ou um bloqueio. Só o que o hóspede pediu tem pessoas e valores. */
 export function Reserva({ pedido, agindo, aoConfirmar, aoDesfazer }: Props) {
   const { codigo, chale, entrada, saida, pessoas, total, sinal, criadoEm, expiraEm } = pedido;
   const grupo = grupoDe(pedido);

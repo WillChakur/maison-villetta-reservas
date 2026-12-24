@@ -9,7 +9,10 @@ export const sair = () => resultado(api.DELETE("/api/v1/admin/sessao"));
 
 export const listarPedidos = () => resultado(api.GET("/api/v1/admin/pedidos"));
 
-export const bloquear = (body: Esquemas["NovoBloqueio"]) =>
+export const anotarReserva = (body: Esquemas["NoitesDoChale"]) =>
+  resultado(api.POST("/api/v1/admin/reservas", { body }));
+
+export const bloquear = (body: Esquemas["NoitesDoChale"]) =>
   resultado(api.POST("/api/v1/admin/bloqueios", { body }));
 
 export const confirmar = (codigo: string) =>

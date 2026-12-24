@@ -15,14 +15,20 @@ const DIAS_DE_TESTE = 290;
 export const SESSAO = "test-results/sessao.json";
 
 /**
- * Quatro noites livres em um mês só, com a noite da saída também livre.
+ * Quatro noites livres em todos os chalés pedidos, em um mês só, com a noite da saída também livre.
  *
  * Cada processo do Playwright procura em um trecho do calendário só dele. No mesmo trecho, outro
  * teste pegaria as noites antes de a página abrir.
  */
-export async function noitesLivres(request: APIRequestContext, chale: Esquemas["Chale"]) {
-  const resposta = await request.get("/api/v1/disponibilidade", { params: { chale } });
-  const { ocupado }: Esquemas["AgendaLigada"] = await resposta.json();
+export async function noitesLivres(request: APIRequestContext, ...chales: Esquemas["Chale"][]) {
+  const agendas = await Promise.all(
+    chales.map(async (chale) => {
+      const resposta = await request.get("/api/v1/disponibilidade", { params: { chale } });
+      const { ocupado }: Esquemas["AgendaLigada"] = await resposta.json();
+      return ocupado;
+    }),
+  );
+  const ocupado = agendas.flat();
   const { config, parallelIndex } = test.info();
   const trecho = Math.floor(DIAS_DE_TESTE / config.workers);
 

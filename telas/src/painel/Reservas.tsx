@@ -49,8 +49,9 @@ export function Reservas({ tela, ler }: { tela: TelaAberta; ler: () => Promise<v
     if (document.activeElement === document.body) titulo.current?.focus();
   }, []);
 
-  async function agir({ lugar, alvo, pedir, feito, ocupadas }: Acao) {
-    if (agindo) return;
+  /** Devolve se deu certo. */
+  async function agir({ lugar, alvo, pedir, feito, ocupadas }: Acao): Promise<boolean> {
+    if (agindo) return false;
     setAgindo(alvo);
     setRecado(null);
     const resposta = await pedir();
@@ -68,6 +69,7 @@ export function Reservas({ tela, ler }: { tela: TelaAberta; ler: () => Promise<v
       const texto = (resposta.codigo === "datas_ocupadas" && ocupadas) || resposta.mensagem;
       setRecado({ lugar, bom: false, texto });
     }
+    return resposta.tipo === "certo";
   }
 
   function aoConfirmar({ codigo }: PedidoDaAnfitria) {
@@ -97,7 +99,7 @@ export function Reservas({ tela, ler }: { tela: TelaAberta; ler: () => Promise<v
 
   function aoMarcar(marca: Marca, entrada: Dia, saida: Dia) {
     const { pedir, feito } = MARCAS[marca];
-    agir({
+    return agir({
       lugar: "calendario",
       alvo: marca,
       pedir: () => pedir({ chale, entrada, saida }),

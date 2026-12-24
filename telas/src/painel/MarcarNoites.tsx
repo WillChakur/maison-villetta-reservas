@@ -22,7 +22,8 @@ type Props = {
   agenda: Agenda;
   bloqueios: PedidoDaAnfitria[];
   agindo: string;
-  aoMarcar: (marca: Marca, entrada: Dia, saida: Dia) => void;
+  /** Responde se as noites ficaram marcadas. */
+  aoMarcar: (marca: Marca, entrada: Dia, saida: Dia) => Promise<boolean>;
   aoLiberar: (bloqueio: PedidoDaAnfitria) => void;
 };
 
@@ -36,8 +37,15 @@ export function MarcarNoites(props: Props) {
   const { nome } = CHALES[chale];
 
   const janela = agenda.estado === "pronta" ? janelaDe(agenda.ocupado) : null;
-  // Depois de marcar, as datas aparecem ocupadas e a escolha deixa de caber sozinha.
   const visivel = janela && cabe(selecao, janela) ? selecao : NADA;
+
+  async function marcar(marca: Marca, entrada: Dia, saida: Dia) {
+    // Uma escolha já marcada voltaria pronta no próximo chalé livre nessas datas. Quem começou outra
+    // enquanto a API respondia fica com a nova.
+    if (await aoMarcar(marca, entrada, saida)) {
+      setSelecao((atual) => (atual === selecao ? NADA : atual));
+    }
+  }
 
   const bloqueioDo = (dia: Dia) =>
     bloqueios.find((b) => b.chale === chale && b.entrada <= dia && dia < b.saida);
@@ -93,7 +101,7 @@ export function MarcarNoites(props: Props) {
                 type="button"
                 className="botao"
                 aria-disabled={agindo !== ""}
-                onClick={() => aoMarcar("reserva", visivel.entrada, visivel.saida)}
+                onClick={() => marcar("reserva", visivel.entrada, visivel.saida)}
               >
                 {agindo === "reserva"
                   ? "Aguarde…"
@@ -103,7 +111,7 @@ export function MarcarNoites(props: Props) {
                 type="button"
                 className="botao botao-claro"
                 aria-disabled={agindo !== ""}
-                onClick={() => aoMarcar("bloqueio", visivel.entrada, visivel.saida)}
+                onClick={() => marcar("bloqueio", visivel.entrada, visivel.saida)}
               >
                 {agindo === "bloqueio"
                   ? "Aguarde…"

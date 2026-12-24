@@ -176,6 +176,32 @@ test("as datas bloqueadas no calendário somem para o hóspede e voltam ao liber
   }
 });
 
+test("as datas marcadas em um chalé não voltam escolhidas no outro", async ({ page }) => {
+  const { entrada } = await noitesLivres(page.request, "villetta", "piemont");
+  const saida = somarDias(entrada, 2);
+  const trocarPara = (chale: string) => page.getByRole("radio", { name: chale }).check();
+  await abrirPainel(page);
+  await trocarPara("Villetta");
+  await escolherDatas(page, entrada, saida);
+  // Antes de marcar, a escolha acompanha a troca, para a anfitriã comparar as mesmas noites.
+  await trocarPara("Piemont");
+  await expect(botao(page, "Bloquear 2 noites no Piemont")).toBeVisible();
+  await trocarPara("Villetta");
+  await botao(page, "Bloquear 2 noites no Villetta").click();
+  await expect(page.getByRole("alert")).toHaveText("Datas bloqueadas no Villetta.");
+
+  await trocarPara("Piemont");
+  await expect(page.getByText("Toque na primeira noite.")).toBeVisible();
+  await expect(botao(page, "Bloquear 2 noites no Piemont")).toBeHidden();
+
+  await trocarPara("Villetta");
+  await mostrarMes(page, entrada);
+  await dia(page, entrada).click();
+  await page.clock.runFor(TEMPO_DE_REACAO);
+  await botao(page, "Sim, liberar").click();
+  await expect(page.getByRole("alert")).toHaveText("Datas liberadas no Villetta.");
+});
+
 test("a venda fechada no WhatsApp entra como reserva confirmada e fecha as noites", async ({
   page,
 }) => {

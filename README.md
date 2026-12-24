@@ -151,7 +151,14 @@ docs/               decisões, medições e publicação
 
 ## Situação do projeto
 
-A demonstração está no ar, em um servidor da AWS em São Paulo. A pousada ainda não usa o sistema, o app dela ainda não consulta a API e o site continua com o PHP. Para isso faltam um servidor só dela, a comparação com as agendas reais e a ligação com o app e com o site. [O guia de publicação](docs/publicacao.md) descreve os passos.
+A pousada usa o sistema desde 24/12/2026, em um servidor só dela. A API lê o Airbnb dos três chalés, e o Airbnb e o site leem o calendário que ela exporta. No mesmo dia, uma noite de teste bloqueada no painel em cada chalé fechou nos dois, sem trocar nenhum. O app da pousada consulta por qual canal cada chalé foi ocupado.
+
+Ainda faltam duas ligações:
+
+- **Booking:** o sistema já lê o calendário dele, mas a pousada ainda não o ligou.
+- **Pedido pelo site:** a página de reservas continua com o PHP e leva o hóspede ao WhatsApp sem segurar as datas.
+
+A demonstração roda a mesma versão em outro servidor. Os dois ficam na AWS, em São Paulo. [O guia de publicação](docs/publicacao.md) descreve os passos.
 
 ## Uso de IA
 

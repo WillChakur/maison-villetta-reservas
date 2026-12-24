@@ -2,7 +2,7 @@
 
 São duas instalações. A demonstração tem dados inventados e qualquer pessoa pode mexer nela. A da pousada recebe os pedidos de verdade. As duas usam as portas 80 e 443, então cada uma precisa do próprio servidor.
 
-A demonstração está no ar em <https://reservas.nuvistudio.com.br> desde 23/12/2026, instalada com este guia. Os passos 2 a 4 da pousada, a cópia e a restauração do banco só foram testados em um computador, com `localhost` como domínio e agendas inventadas.
+A demonstração está no ar em <https://reservas.nuvistudio.com.br> desde 23/12/2026, e o sistema da pousada, desde 24/12/2026. As duas instalações seguiram este guia. A cópia e a restauração do banco só foram testadas em um computador, com dados inventados.
 
 ## Antes de começar
 
@@ -115,13 +115,15 @@ No calendário de cada chalé no Airbnb, importe o endereço dele:
 https://reservas.exemplo.com.br/calendarios/maison/<ICS_TOKEN_MAISON>.ics
 ```
 
-O Airbnb passa a bloquear as datas das reservas diretas confirmadas. Ele busca o calendário no ritmo dele, não na hora.
+O Airbnb passa a fechar as noites das reservas diretas confirmadas e dos bloqueios. Ele relê o calendário [a cada três horas](https://www.airbnb.com/help/article/99), ou na hora, se você clicar em **Atualizar calendário**. Clique depois de anotar uma venda para datas próximas. Até a releitura, alguém pode reservar as mesmas noites por lá.
 
 Enquanto o site usa o PHP, acrescente o mesmo endereço à lista do chalé no `calendarios.php`. A página `/reservar/` passa a mostrar ocupadas as noites das reservas diretas e dos bloqueios, em até 20 minutos. Se o sistema sair do ar, ela deixa de mostrar as datas e avisa que a anfitriã confirma pelo WhatsApp.
 
 Tente importar o mesmo endereço no Booking, em **Sincronizar calendários**. O autor de [um plugin de reservas](https://wpbookingcalendar.com/?p=5325) diz que o Booking recusa calendários de sites próprios desde março de 2025. Se ele recusar, importe no Booking o calendário do Airbnb e veja se as datas fechadas vêm junto.
 
-A ligação com o site foi testada em um computador, com o PHP publicado e agendas inventadas. O Airbnb e o Booking ainda não foram testados. Antes de receber pedidos, confirme uma reserva de teste e confira se as noites fecham em todos. Uma noite que continua aberta em um deles pode ser vendida duas vezes.
+Antes de receber pedidos, bloqueie no painel uma noite diferente em cada chalé e confira se ela fecha em todos os lugares. Noites diferentes mostram se um link foi parar no chalé errado. No Airbnb, olhe a página pública do anúncio, porque o calendário que ele exporta não mostra as noites que vieram de outro calendário. Uma noite que continua aberta em um dos lugares pode ser vendida duas vezes. No fim, libere as três no painel.
+
+Na pousada, este teste passou no site e no Airbnb em 24/12/2026. O Booking ainda não foi testado.
 
 ### 7. Ligue o app da pousada
 

@@ -142,6 +142,10 @@ class Repositorio:
             prazo=PRAZO_DO_SINAL,
         )
 
+    async def anotar_reserva(self, chale: Chale, estadia: Estadia) -> Pedido:
+        """Guarda uma venda que a anfitriã fechou por fora. Não há sinal a esperar."""
+        return await self._ocupar(chale, estadia, Origem.DIRETA, Estado.CONFIRMADA)
+
     async def bloquear(self, chale: Chale, estadia: Estadia) -> Pedido:
         """Fecha as datas sem hóspede. A restrição do banco é a mesma das reservas."""
         return await self._ocupar(chale, estadia, Origem.BLOQUEIO, Estado.CONFIRMADA)

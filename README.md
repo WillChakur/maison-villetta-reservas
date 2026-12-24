@@ -2,7 +2,7 @@
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido e bloqueia datas em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb, o Booking e o Google Agenda.
+Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido, anota a venda que fechou por fora e bloqueia datas em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb, o Booking e o Google Agenda.
 
 [Abra a demonstração](https://reservas.nuvistudio.com.br), faça um pedido como hóspede e confirme no [painel da anfitriã](https://reservas.nuvistudio.com.br/painel/), que mostra a senha na própria tela. Os dados são inventados e recomeçam às 4h.
 
@@ -22,7 +22,7 @@ Este sistema guarda as reservas no PostgreSQL, calcula o preço no servidor e se
 ```mermaid
 flowchart LR
     hospede[Tela do hóspede] -- consulta, cota e pede --> api[API em FastAPI]
-    anfitria[Painel da anfitriã] -- confirma, cancela e bloqueia --> api
+    anfitria[Painel da anfitriã] -- confirma, anota, cancela e bloqueia --> api
     app[App da pousada] -- lê o canal de cada reserva --> api
     agendas[Airbnb, Booking e Google Agenda] -- iCal a cada 15 min --> api
     api <--> banco[(PostgreSQL 18)]
@@ -33,6 +33,8 @@ flowchart LR
 2. O pedido segura as datas por 30 minutos e devolve um link do WhatsApp com um código, como `MV-7K2Q`.
 3. A anfitriã recebe o sinal e confirma o pedido no painel. Sem confirmação, as datas voltam a ficar livres.
 4. O Airbnb importa o calendário da API e bloqueia as noites confirmadas.
+
+Quando a anfitriã fecha uma venda por fora, como no WhatsApp, ela anota a reserva no painel. A reserva já entra confirmada e fecha as noites nos mesmos lugares.
 
 ## Resultados medidos
 
@@ -106,7 +108,8 @@ docker compose -f infra/compose.demo.yml down -v
 | `DELETE /api/v1/admin/sessao` | Anfitriã | Encerra a sessão |
 | `GET /api/v1/admin/pedidos` | Anfitriã | Lista os pedidos, as reservas diretas e os bloqueios que ainda valem |
 | `POST /api/v1/admin/pedidos/{codigo}/confirmar` | Anfitriã | Confirma o pedido depois do sinal |
-| `POST /api/v1/admin/pedidos/{codigo}/cancelar` | Anfitriã | Cancela o pedido ou o bloqueio e libera as datas |
+| `POST /api/v1/admin/pedidos/{codigo}/cancelar` | Anfitriã | Cancela o pedido, a reserva ou o bloqueio e libera as datas |
+| `POST /api/v1/admin/reservas` | Anfitriã | Anota uma reserva que ela já fechou por fora |
 | `POST /api/v1/admin/bloqueios` | Anfitriã | Fecha datas sem hóspede |
 | `GET /api/v1/ocupacoes` | App da pousada | Lista as reservas confirmadas e os bloqueios, com o canal de cada um |
 | `GET /calendarios/{chale}/{token}.ics` | Airbnb | Exporta as reservas diretas confirmadas e os bloqueios |
@@ -148,7 +151,7 @@ docs/               decisões, medições e publicação
 
 ## Situação do projeto
 
-A demonstração está no ar, em um servidor da AWS em São Paulo. A pousada ainda não usa o sistema, o app dela ainda não consulta a API e o site continua com o PHP. Para isso faltam um servidor só dela, a comparação com as agendas reais, as telas novas no app e a troca no site. [O guia de publicação](docs/publicacao.md) descreve os passos.
+A demonstração está no ar, em um servidor da AWS em São Paulo. A pousada ainda não usa o sistema, o app dela ainda não consulta a API e o site continua com o PHP. Para isso faltam um servidor só dela, a comparação com as agendas reais e a ligação com o app e com o site. [O guia de publicação](docs/publicacao.md) descreve os passos.
 
 ## Uso de IA
 

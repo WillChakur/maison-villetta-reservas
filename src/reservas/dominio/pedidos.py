@@ -1,4 +1,4 @@
-"""Regras dos pedidos e dos bloqueios: prazo, janela de datas, código e mensagem do WhatsApp."""
+"""Regras das reservas diretas e dos bloqueios: prazo, datas, código e mensagem do WhatsApp."""
 
 import secrets
 from dataclasses import dataclass
@@ -34,7 +34,10 @@ class Estado(StrEnum):
 
 @dataclass(frozen=True, slots=True)
 class Pedido:
-    """Um pedido de reserva direta ou um bloqueio, que não tem hóspedes nem preço."""
+    """Um pedido do hóspede, uma reserva anotada pela anfitriã ou um bloqueio.
+
+    Só o pedido do hóspede tem pessoas e preço.
+    """
 
     codigo: str
     origem: Origem
@@ -65,7 +68,7 @@ class RegraViolada(ValueError):
 
 
 def validar_periodo(entrada: date, saida: date, hoje: date) -> Estadia:
-    """As datas precisam caber na agenda. Vale para pedidos e para bloqueios."""
+    """As datas precisam caber na agenda. Vale também para o que a anfitriã marca."""
     ultima_saida = hoje + timedelta(days=DIAS_DE_AGENDA)
     ultima_entrada = ultima_saida - timedelta(days=1)
 

@@ -15,8 +15,8 @@ from reservas.api.esquemas import (
     Dia,
     Erro,
     LinhaDaCotacao,
+    NoitesDoChale,
     NovaSessao,
-    NovoBloqueio,
     NovoPedido,
     OcupacaoDoChale,
     OcupacoesPorOrigem,
@@ -252,15 +252,27 @@ async def listar_pedidos(servicos: ServicosDaApi) -> list[PedidoDaAnfitria]:
 
 
 @da_anfitria.post(
+    "/reservas",
+    summary="Anota uma reserva que a anfitriã já fechou",
+    status_code=201,
+    responses=_erros(400, 409, 422),
+)
+async def anotar_reserva(noites: NoitesDoChale, servicos: ServicosDaApi) -> PedidoDaAnfitria:
+    """Para a venda feita por fora, como no WhatsApp. Já nasce confirmada, sem pessoas nem preço."""
+    periodo = validar_periodo(noites.entrada, noites.saida, servicos.relogio().date())
+    return _montar_pedido(await servicos.repositorio.anotar_reserva(noites.chale, periodo))
+
+
+@da_anfitria.post(
     "/bloqueios",
     summary="Fecha datas sem hóspede",
     status_code=201,
     responses=_erros(400, 409, 422),
 )
-async def bloquear(novo: NovoBloqueio, servicos: ServicosDaApi) -> PedidoDaAnfitria:
+async def bloquear(noites: NoitesDoChale, servicos: ServicosDaApi) -> PedidoDaAnfitria:
     """Não exige estadia mínima. Para liberar as datas, cancele o bloqueio pelo código."""
-    periodo = validar_periodo(novo.entrada, novo.saida, servicos.relogio().date())
-    return _montar_pedido(await servicos.repositorio.bloquear(novo.chale, periodo))
+    periodo = validar_periodo(noites.entrada, noites.saida, servicos.relogio().date())
+    return _montar_pedido(await servicos.repositorio.bloquear(noites.chale, periodo))
 
 
 @da_anfitria.post(

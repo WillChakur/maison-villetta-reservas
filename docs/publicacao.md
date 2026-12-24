@@ -44,6 +44,8 @@ A demonstração usa o plano de 1 GB, que custava US$ 7 por mês em dezembro de 
 
 Este caminho põe as telas e a API no ar, no mesmo endereço, ao lado do `disponibilidade.php`. O PHP continua atendendo o site até você decidir trocar. Separe os links secretos das agendas do Airbnb, do Booking e do Google de cada chalé.
 
+Você pode começar só com o Airbnb. Deixe vazio no `.env` o link da agenda que ainda não existe. Quando ela existir, preencha o link e repita o passo 3. As reservas que já estão no banco continuam lá.
+
 ### 1. Baixe o projeto no servidor
 
 ```sh
@@ -105,7 +107,7 @@ O script também acusa as noites vendidas no Booking, se o `calendarios.php` do 
 
 Só troque o site depois de dois dias sem diferenças. A resposta tem o mesmo formato da atual, então a troca é o endereço dentro do `fetch` da página `/reservar/`.
 
-### 6. Ligue o calendário ao Airbnb e ao Booking
+### 6. Ligue o calendário ao Airbnb, ao site e ao Booking
 
 No calendário de cada chalé no Airbnb, importe o endereço dele:
 
@@ -115,9 +117,11 @@ https://reservas.exemplo.com.br/calendarios/maison/<ICS_TOKEN_MAISON>.ics
 
 O Airbnb passa a bloquear as datas das reservas diretas confirmadas. Ele busca o calendário no ritmo dele, não na hora.
 
+Enquanto o site usa o PHP, acrescente o mesmo endereço à lista do chalé no `calendarios.php`. A página `/reservar/` passa a mostrar ocupadas as noites das reservas diretas e dos bloqueios, em até 20 minutos. Se o sistema sair do ar, ela deixa de mostrar as datas e avisa que a anfitriã confirma pelo WhatsApp.
+
 Tente importar o mesmo endereço no Booking, em **Sincronizar calendários**. O autor de [um plugin de reservas](https://wpbookingcalendar.com/?p=5325) diz que o Booking recusa calendários de sites próprios desde março de 2025. Se ele recusar, importe no Booking o calendário do Airbnb e veja se as datas fechadas vêm junto.
 
-Este passo ainda não foi testado. Antes de receber pedidos, confirme uma reserva de teste e confira se as noites fecham nos dois. Uma noite que continua aberta em um deles pode ser vendida duas vezes.
+A ligação com o site foi testada em um computador, com o PHP publicado e agendas inventadas. O Airbnb e o Booking ainda não foram testados. Antes de receber pedidos, confirme uma reserva de teste e confira se as noites fecham em todos. Uma noite que continua aberta em um deles pode ser vendida duas vezes.
 
 ### 7. Ligue o app da pousada
 
@@ -130,9 +134,11 @@ curl -fsS -H "Authorization: Bearer <APP_TOKEN>" \
 
 Cada item tem o chalé, as datas e a `origem`, que é `airbnb`, `booking`, `google`, `direta` ou `bloqueio`. Sem `APP_TOKEN` no `.env`, a consulta responde 401.
 
-### Confirmar ou cancelar um pedido
+### Usar o painel
 
-Abra `https://reservas.exemplo.com.br/painel/` no celular e entre com a senha. A sessão vale 12 horas. Procure o código que chegou no WhatsApp e toque em **Confirmar** ou **Cancelar**. A última parte da página bloqueia e libera datas.
+Abra `https://reservas.exemplo.com.br/painel/` no celular e entre com a senha. A sessão vale 12 horas. Procure o código que chegou no WhatsApp e toque em **Confirmar** ou **Cancelar**.
+
+O calendário fica no fim da página. Escolha a primeira noite e o dia em que o chalé fica livre. Depois toque em **Anotar reserva**, se você já fechou a venda por fora, ou em **Bloquear**, se o chalé vai ficar vazio. Para liberar um bloqueio, toque nele no calendário.
 
 ### Fazer e restaurar uma cópia do banco
 

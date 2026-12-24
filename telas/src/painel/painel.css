@@ -93,12 +93,12 @@
   margin: 0;
 }
 
-.bloquear {
-  margin-top: 1.5rem;
+.marcar .instrucao {
+  margin: 1.25rem 0 0;
 }
 
-.bloquear .instrucao {
-  margin: 1.25rem 0 0;
+.marcar .botao + .botao {
+  margin-top: 0.75rem;
 }
 
 .dia[data-situacao="bloqueada"],

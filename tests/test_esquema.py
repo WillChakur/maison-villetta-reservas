@@ -21,6 +21,7 @@ pytestmark = pytest.mark.anyio
 _numeros = itertools.count()
 
 SEM_HOSPEDE = {"pessoas": None, "total": None}
+ANOTADA = {"origem": "direta", **SEM_HOSPEDE}
 BLOQUEIO = {"origem": "bloqueio", **SEM_HOSPEDE}
 
 
@@ -148,6 +149,28 @@ async def test_bloqueio_so_tem_codigo_e_datas(pool: Pool, colunas: dict[str, Any
         await inserir(pool, "maison", "2027-01-15", "2027-01-18", **(BLOQUEIO | colunas))
 
 
+@pytest.mark.parametrize("estado", ["confirmada", "cancelada"])
+async def test_a_reserva_anotada_dispensa_pessoas_e_preco(pool: Pool, estado: str) -> None:
+    await inserir(pool, "maison", "2027-01-15", "2027-01-18", **ANOTADA, estado=estado)
+
+
+@pytest.mark.parametrize(
+    "colunas",
+    [
+        {"estado": "aguardando_sinal", "expira_em": "2027-01-10T12:30:00-03:00"},
+        {"estado": "expirada"},
+        {"codigo": None},
+        {"uid": "1"},
+    ],
+    ids=lambda colunas: "-".join(colunas),
+)
+async def test_so_a_reserva_ja_fechada_dispensa_pessoas_e_preco(
+    pool: Pool, colunas: dict[str, Any]
+) -> None:
+    with pytest.raises(CheckViolation):
+        await inserir(pool, "maison", "2027-01-15", "2027-01-18", **(ANOTADA | colunas))
+
+
 async def test_reserva_direta_e_bloqueio_nao_sao_fontes_de_calendario(pool: Pool) -> None:
     async with pool.connection() as conexao:
         for origem in ("direta", "bloqueio"):
@@ -161,16 +184,17 @@ async def test_reserva_direta_e_bloqueio_nao_sao_fontes_de_calendario(pool: Pool
 
 async def test_o_esquema_pode_ser_aplicado_de_novo_por_varias_instancias(pool: Pool) -> None:
     await inserir(pool, "maison", "2027-01-15", "2027-01-18")
+    await inserir(pool, "villetta", "2027-01-15", "2027-01-18", **ANOTADA)
 
     await asyncio.gather(*(aplicar_esquema(pool) for _ in range(5)))
 
     async with pool.connection() as conexao:
         cursor = await conexao.execute("SELECT count(*) FROM ocupacoes")
-        assert await cursor.fetchone() == (1,)
+        assert await cursor.fetchone() == (2,)
 
 
 @pytest.fixture
-def banco_sem_booking() -> Iterator[str]:
+def banco_antigo() -> Iterator[str]:
     """Como o banco que já está no ar, criado quando só existia o 001."""
     nome = sql.Identifier(f"teste_{secrets.token_hex(4)}")
     url = make_conninfo(SERVIDOR, dbname=nome.as_string().strip('"'))
@@ -182,10 +206,13 @@ def banco_sem_booking() -> Iterator[str]:
         servidor.execute(sql.SQL("DROP DATABASE {} WITH (FORCE)").format(nome))
 
 
-async def test_banco_de_antes_do_booking_passa_a_aceitar_a_agenda_dele(
-    banco_sem_booking: str,
+async def test_banco_antigo_passa_a_aceitar_o_booking_e_a_reserva_anotada(
+    banco_antigo: str,
 ) -> None:
-    async with criar_pool(banco_sem_booking) as pool:
+    async with criar_pool(banco_antigo) as pool:
+        await inserir(pool, "piemont", "2027-01-15", "2027-01-18")
+        await inserir(pool, "piemont", "2027-01-18", "2027-01-20", **BLOQUEIO)
+
         await aplicar_esquema(pool)
 
         async with pool.connection() as conexao:
@@ -195,3 +222,4 @@ async def test_banco_de_antes_do_booking_passa_a_aceitar_a_agenda_dele(
             )
         externa = {"origem": "booking", "uid": "1", "codigo": None, **SEM_HOSPEDE}
         await inserir(pool, "maison", "2027-01-15", "2027-01-18", **externa)
+        await inserir(pool, "villetta", "2027-01-15", "2027-01-18", **ANOTADA)

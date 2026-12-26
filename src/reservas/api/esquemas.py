@@ -16,7 +16,7 @@ from pydantic.alias_generators import to_camel
 
 from reservas.dominio.chales import HOSPEDES_POR_CHALE, Chale
 from reservas.dominio.pedidos import Estado, Origem
-from reservas.dominio.precos import em_reais
+from reservas.dominio.precos import Preco, em_reais
 
 
 def _so_ano_mes_dia(valor: object) -> object:
@@ -31,6 +31,9 @@ Reais = Annotated[
     int,
     PlainSerializer(em_reais),
     WithJsonSchema({"type": "number", "examples": [1200]}, mode="serialization"),
+]
+PrecoDigitado = Annotated[
+    Preco, WithJsonSchema({"type": "number", "examples": [570]}, mode="validation")
 ]
 
 
@@ -70,6 +73,12 @@ class LinhaDaCotacao(_Modelo):
     subtotal: Reais
 
 
+class DescontoDaCotacao(_Modelo):
+    nome: str
+    rotulo: str
+    valor: Reais
+
+
 class CotacaoDaEstadia(_Modelo):
     chale: Chale
     entrada: date
@@ -79,6 +88,7 @@ class CotacaoDaEstadia(_Modelo):
     disponivel: bool
     primeira_noite_ocupada: date | None
     linhas: list[LinhaDaCotacao]
+    desconto: DescontoDaCotacao | None
     limpeza: Reais
     total: Reais
     sinal: Reais | None
@@ -130,6 +140,48 @@ class PedidoDaAnfitria(_Modelo):
     sinal: Reais | None
     criado_em: datetime
     expira_em: datetime | None
+
+
+class DescontosDoAnuncio(_Modelo):
+    """Os descontos do anúncio no Airbnb, em porcento. Zero é sem desconto."""
+
+    model_config = ConfigDict(extra="forbid", from_attributes=True)
+
+    semana: Annotated[int, Field(strict=True, ge=0, le=99, description="Em 7 noites ou mais")]
+    ultima_hora: Annotated[int, Field(strict=True, ge=0, le=99)]
+    dias_da_ultima_hora: Annotated[int, Field(strict=True, ge=1, le=365)]
+
+
+class PrecosDoChale(_Modelo):
+    """As noites copiadas do Airbnb, antes dos descontos. As outras seguem a tabela do site."""
+
+    noites: dict[date, Reais]
+    descontos: DescontosDoAnuncio
+
+
+class PrecoDasNoites(_Modelo):
+    """O valor que o calendário do Airbnb mostra hoje para as noites de [entrada, saída)."""
+
+    model_config = ConfigDict(extra="forbid")
+
+    entrada: Dia
+    saida: Dia
+    preco: PrecoDigitado
+    no_fim_de_semana: Annotated[
+        PrecoDigitado | None, Field(description="Sexta e sábado, quando o preço é outro")
+    ] = None
+
+
+class NoiteNoCalendario(_Modelo):
+    preco: Annotated[Reais, Field(description="Como o calendário do Airbnb mostra hoje")]
+    da_tabela: bool
+
+
+class CalendarioDePrecos(_Modelo):
+    """O que o site cobra em cada noite dos próximos 12 meses."""
+
+    noites: dict[date, NoiteNoCalendario]
+    descontos: DescontosDoAnuncio
 
 
 class SaudeDaFonte(_Modelo):

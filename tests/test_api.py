@@ -186,6 +186,7 @@ class TestCotacao:
                 {"rotulo": "sexta e sábado", "noites": 2, "diaria": 430, "subtotal": 860},
                 {"rotulo": "domingo a quinta", "noites": 1, "diaria": 340, "subtotal": 340},
             ],
+            "desconto": None,
             "limpeza": 0,
             "total": 1200,
             "sinal": 600,
@@ -231,7 +232,7 @@ class TestCotacao:
                 "2027-02-06",
                 "2027-02-07",
                 "estadia_minima",
-                "Para entrada em 06/02, a estadia mínima é de 2 noites.",
+                "Para entrada em 06/02, a estadia mínima é de 3 noites.",
             ),
         ],
     )
@@ -501,6 +502,10 @@ class TestSessao:
             ("POST", "/pedidos/MV-AAAA/cancelar"),
             ("POST", "/bloqueios"),
             ("POST", "/reservas"),
+            ("GET", "/precos/maison"),
+            ("PUT", "/precos/maison/noites"),
+            ("DELETE", "/precos/maison/noites"),
+            ("PUT", "/precos/maison/descontos"),
         ],
     )
     async def test_toda_rota_da_anfitria_exige_a_sessao(
@@ -1052,3 +1057,167 @@ async def test_chales_nao_interferem_entre_si(api: Cliente) -> None:
     assert [await ocupado(api, chale.value) for chale in Chale] == [
         [["2027-01-15", "2027-01-18"]]
     ] * 3
+
+
+class TestPrecos:
+    """A anfitriã copia o calendário do Airbnb, e o site e a cotação passam a usar."""
+
+    PIEMONT = "/api/v1/admin/precos/piemont"
+
+    async def mudar(self, api: Cliente, **mudancas: Any) -> httpx.Response:
+        # Sexta a domingo, sem o desconto de última hora, que vai até 24/01.
+        noites = {"entrada": "2027-01-29", "saida": "2027-02-01", "preco": 700}
+        return await api.put(f"{self.PIEMONT}/noites", json=noites | mudancas, headers=ANFITRIA)
+
+    async def mudar_descontos(self, api: Cliente, **mudancas: int) -> httpx.Response:
+        descontos = {"semana": 0, "ultimaHora": 5, "diasDaUltimaHora": 14}
+        return await api.put(
+            f"{self.PIEMONT}/descontos", json=descontos | mudancas, headers=ANFITRIA
+        )
+
+    async def no_site(self, api: Cliente) -> dict[str, Any]:
+        resposta = await api.get("/api/v1/precos")
+        assert resposta.status_code == 200
+        assert set(resposta.json()) == {"maison", "villetta", "piemont"}
+        do_piemont: dict[str, Any] = resposta.json()["piemont"]
+        return do_piemont
+
+    async def total(self, api: Cliente, entrada: str, saida: str) -> float:
+        consulta = {"chale": "piemont", "entrada": entrada, "saida": saida}
+        total: float = (await api.get("/api/v1/cotacao", params=consulta)).json()["total"]
+        return total
+
+    async def test_antes_da_primeira_copia_vale_a_tabela(self, api: Cliente) -> None:
+        calendario = (await api.get(self.PIEMONT, headers=ANFITRIA)).json()
+
+        assert await self.no_site(api) == {
+            "noites": {},
+            "descontos": {"semana": 0, "ultimaHora": 0, "diasDaUltimaHora": 14},
+        }
+        assert len(calendario["noites"]) == 366
+        assert calendario["noites"]["2027-01-14"] == {"preco": 450, "daTabela": True}
+        assert calendario["noites"]["2027-01-15"] == {"preco": 590, "daTabela": True}
+        assert calendario["noites"]["2027-02-05"] == {"preco": 700, "daTabela": True}
+
+    async def test_o_preco_copiado_vale_no_site_na_cotacao_e_no_pedido(self, api: Cliente) -> None:
+        resposta = await self.mudar(api, preco=700, noFimDeSemana=812.5)
+
+        assert resposta.status_code == 200
+        noites = resposta.json()["noites"]
+        assert [noites[f"2027-01-{dia}"] for dia in (28, 29, 30, 31)] == [
+            {"preco": 450, "daTabela": True},
+            {"preco": 812.5, "daTabela": False},
+            {"preco": 812.5, "daTabela": False},
+            {"preco": 700, "daTabela": False},
+        ]
+        assert (await self.no_site(api))["noites"] == {
+            "2027-01-29": 812.5,
+            "2027-01-30": 812.5,
+            "2027-01-31": 700,
+        }
+        datas = {"entrada": "2027-01-29", "saida": "2027-02-01"}
+        assert await self.total(api, **datas) == 2325
+        pedido = (await pedir(api, chale="piemont", **datas)).json()
+        assert (pedido["cotacao"]["total"], pedido["cotacao"]["sinal"]) == (2325, 1162.5)
+        assert await self.total(api, "2027-01-28", "2027-01-30") == 450 + 813
+        assert (await api.get("/api/v1/cotacao", params=estadia())).json()["total"] == 1200
+
+    async def test_perto_do_dia_o_valor_copiado_ja_tem_o_desconto(self, api: Cliente) -> None:
+        await self.mudar_descontos(api)
+        perto = {"entrada": "2027-01-22", "saida": "2027-01-23", "preco": 685}
+        noites = (await self.mudar(api, **perto)).json()["noites"]
+
+        assert noites["2027-01-22"] == {"preco": 685, "daTabela": False}
+        # O site guarda o preço cheio e dá o desconto na conta.
+        assert (await self.no_site(api))["noites"] == {"2027-01-22": 721.05}
+        cotacao = (
+            await api.get(
+                "/api/v1/cotacao",
+                params={"chale": "piemont", "entrada": "2027-01-22", "saida": "2027-01-23"},
+            )
+        ).json()
+        assert cotacao["linhas"] == [{"rotulo": "", "noites": 1, "diaria": 722, "subtotal": 722}]
+        assert cotacao["desconto"] == {
+            "nome": "Desconto de última hora",
+            "rotulo": "5% nas noites dos próximos 14 dias",
+            "valor": 37,
+        }
+        assert cotacao["total"] == 685
+
+    async def test_o_desconto_chega_sozinho_quando_o_dia_se_aproxima(
+        self, api: Cliente, relogio: Relogio
+    ) -> None:
+        await self.mudar_descontos(api)
+        await self.mudar(api, preco=700)
+        sexta = ("2027-01-29", "2027-01-30")
+        antes = await self.total(api, *sexta)
+        relogio.avancar(days=5)
+
+        assert (antes, await self.total(api, *sexta)) == (700, 665)
+
+    async def test_mudar_o_desconto_nao_muda_o_preco_cheio(self, api: Cliente) -> None:
+        await self.mudar(api, preco=700)
+        antes = (await self.no_site(api))["noites"]
+
+        resposta = await self.mudar_descontos(api, semana=15, ultimaHora=10, diasDaUltimaHora=28)
+
+        assert resposta.json()["descontos"] == {
+            "semana": 15,
+            "ultimaHora": 10,
+            "diasDaUltimaHora": 28,
+        }
+        assert resposta.json()["noites"]["2027-01-29"] == {"preco": 630, "daTabela": False}
+        assert (await self.no_site(api))["noites"] == antes
+
+    async def test_repetir_nao_muda_nada_e_cada_noite_pode_voltar_a_tabela(
+        self, api: Cliente
+    ) -> None:
+        primeira = await self.mudar(api)
+        segunda = await self.mudar(api)
+        sabado = {"entrada": "2027-01-30", "saida": "2027-01-31"}
+        voltas = [
+            await api.delete(f"{self.PIEMONT}/noites", params=sabado, headers=ANFITRIA)
+            for _ in range(2)
+        ]
+
+        assert primeira.json() == segunda.json()
+        assert voltas[0].json() == voltas[1].json()
+        assert voltas[0].json()["noites"]["2027-01-30"] == {"preco": 590, "daTabela": True}
+        assert list((await self.no_site(api))["noites"]) == ["2027-01-29", "2027-01-31"]
+
+    async def test_a_noite_que_passou_sai_do_site(self, api: Cliente, relogio: Relogio) -> None:
+        await self.mudar(api)
+        relogio.avancar(days=20)
+
+        assert list((await self.no_site(api))["noites"]) == ["2027-01-30", "2027-01-31"]
+
+    @pytest.mark.parametrize(
+        ("mudancas", "codigo"),
+        [
+            ({"preco": 57}, "preco_fora_do_comum"),
+            ({"preco": 7000}, "preco_fora_do_comum"),
+            ({"noFimDeSemana": 57}, "preco_fora_do_comum"),
+            ({"preco": 0}, "campos_invalidos"),
+            ({"preco": "700"}, "campos_invalidos"),
+            ({"preco": None}, "campos_invalidos"),
+            ({"entrada": "2027-01-09"}, "entrada_no_passado"),
+            ({"saida": "2027-01-29"}, "saida_antes_da_entrada"),
+            ({"saida": "2028-01-12"}, "fora_da_agenda"),
+        ],
+    )
+    async def test_recusa_preco_estranho_e_datas_fora_da_agenda(
+        self, api: Cliente, mudancas: dict[str, Any], codigo: str
+    ) -> None:
+        resposta = await self.mudar(api, **mudancas)
+
+        assert (resposta.status_code, resposta.json()["codigo"]) == (422, codigo)
+        assert (await self.no_site(api))["noites"] == {}
+
+    @pytest.mark.parametrize(
+        "mudancas", [{"semana": 100}, {"ultimaHora": -1}, {"diasDaUltimaHora": 0}, {"mes": 20}]
+    )
+    async def test_recusa_desconto_impossivel(self, api: Cliente, mudancas: dict[str, int]) -> None:
+        resposta = await self.mudar_descontos(api, **mudancas)
+
+        assert (resposta.status_code, resposta.json()["codigo"]) == (422, "campos_invalidos")
+        assert (await self.no_site(api))["descontos"]["ultimaHora"] == 0

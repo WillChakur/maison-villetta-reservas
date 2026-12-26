@@ -42,7 +42,23 @@ O caminho que parece certo é `Decimal` com `ROUND_HALF_UP`, e ele diverge do na
 
 `calcular_sinal` repete a conta em ponto flutuante. Fora dela, todo valor é um inteiro em centavos.
 
-`test_paridade_precos.py` executa no Node.js o JavaScript que o site publica e compara o resultado com o da API. A tabela atual só tem reais inteiros, então hoje os dois métodos dão o mesmo sinal. A diferença apareceria na primeira diária com centavos.
+`test_paridade_precos.py` executa no Node.js o JavaScript que o site publica e compara o resultado com o da API. A tabela atual só tem reais inteiros, e o total das noites copiadas do Airbnb sobe para o real inteiro. Então hoje os dois métodos dão o mesmo sinal. A diferença apareceria na primeira diária da tabela com centavos.
+
+## O preço do Airbnb entra à mão
+
+Uma noite aberta no Airbnb precisa custar o mesmo no site. Um programa que abrisse o anúncio e lesse o preço faria isso sozinho, mas os [termos do Airbnb](https://www.airbnb.com/help/article/2908) proíbem robôs e qualquer outro meio automático, no item 11.1, sem exceção para o próprio anúncio. Quem descumpre pode ter a conta suspensa. O iCal é uma função oficial de lá e continua em uso, mas só traz datas.
+
+Por isso uma pessoa compara os dois calendários uma vez por mês e digita o que mudou, na seção **Preços** do painel. O desenho serve a essa conferência:
+
+- O calendário do painel tem o mesmo formato do de lá e mostra o que o site cobra hoje em cada noite, já com o desconto de última hora, porque o do Airbnb também mostra assim. Dois números iguais querem dizer que não há nada a fazer.
+- Depois de guardar uma noite, a escolha passa para a seguinte. Um mês inteiro se digita sem tirar a mão do teclado, e `precos.spec.ts` confere que nada se perde quando a resposta demora.
+- Um valor abaixo de R$ 100 ou acima de R$ 5.000 é recusado. Quem esquece um zero descobre na hora, e não quando alguém reserva.
+
+O banco guarda o preço cheio. Se a noite digitada está dentro do prazo da última hora, a API desfaz o desconto antes de gravar, e o arredondamento sempre volta ao valor digitado. Assim, mudar o desconto depois não exige digitar as noites de novo.
+
+A conta segue o Airbnb: soma as noites, tira um desconto só e arredonda o total para cima. O de semana vale a partir de 7 noites, só quando a estadia inteira foi copiada de lá, e toma o lugar do de última hora. As noites sem preço copiado seguem a tabela da família, e uma estadia pode ter das duas.
+
+O site faz a mesma conta no navegador, para mostrar o total sem esperar a API. `tests/paridade/conta_do_site.mjs` é o arquivo que ele publica, e as 9.966 estadias comparadas incluem 3.000 com preços sorteados, em centavos. Quatro erros postos de propósito na conta em Python fizeram o teste falhar, com 48 a 2.525 diferenças.
 
 ## Uma falha na agenda nunca libera datas
 
@@ -190,6 +206,6 @@ O nome é opcional e fica no navegador. A tela o junta à mensagem que a API dev
 ## O que ficou de fora
 
 - **Eventos recorrentes.** A API não expande `RRULE` nem `DURATION` do iCal, assim como o PHP atual. Uma reserva recorrente no Google conta só na primeira data.
-- **Preços no banco.** A tabela é uma cópia da que o site publica. Quando ela mudar lá, rode `scripts/extrair_do_site.py`.
+- **A tabela da família no painel.** Os preços das noites que não vieram do Airbnb, as temporadas e o mínimo de noites são uma cópia do que o site publica. Quando eles mudarem lá, rode `scripts/extrair_do_site.py`.
 - **Repetir o pedido depois de uma queda.** Se a conexão cair entre a gravação e a resposta, a pré-reserva existe e o hóspede não vê o código. Uma nova tentativa recebe 409 por até 30 minutos. Uma chave de idempotência resolveria, e a tela já oferece o WhatsApp nesse caso.
 - **Ferramenta de migração.** O esquema são arquivos SQL numerados, e a API aplica todos quando inicia. Por isso cada um precisa poder repetir. O primeiro que não puder, como uma conversão de dados, pede uma ferramenta como o Alembic.

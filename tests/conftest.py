@@ -82,7 +82,7 @@ async def pool_da_sessao(banco: str, anyio_backend: Any) -> AsyncIterator[Pool]:
 @pytest.fixture
 async def pool(pool_da_sessao: Pool) -> Pool:
     async with pool_da_sessao.connection() as conexao:
-        await conexao.execute("TRUNCATE ocupacoes, fontes_calendario")
+        await conexao.execute("TRUNCATE ocupacoes, fontes_calendario, precos_das_noites, descontos")
     return pool_da_sessao
 
 

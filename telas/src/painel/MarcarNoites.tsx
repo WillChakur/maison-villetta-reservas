@@ -12,9 +12,10 @@ import {
   type Situacao,
   situacaoDoDia,
 } from "../calendario/selecao.ts";
-import { CHALES, TODOS_OS_CHALES } from "../chales.ts";
+import { CHALES } from "../chales.ts";
 import { contar, contarNoites, type Dia, diaCurto, somarDias } from "../datas.ts";
 import type { PedidoDaAnfitria } from "./api.ts";
+import { OpcoesDeChale } from "./OpcoesDeChale.tsx";
 
 type Props = {
   chale: Chale;
@@ -52,20 +53,7 @@ export function MarcarNoites(props: Props) {
 
   return (
     <div className="marcar">
-      <fieldset className="opcoes">
-        <legend>Chalé</legend>
-        {TODOS_OS_CHALES.map((opcao) => (
-          <label key={opcao} className="opcao">
-            <input
-              type="radio"
-              name="chale"
-              checked={opcao === chale}
-              onChange={() => aoTrocar(opcao)}
-            />
-            {CHALES[opcao].nome}
-          </label>
-        ))}
-      </fieldset>
+      <OpcoesDeChale chale={chale} aoTrocar={aoTrocar} />
       {agenda.estado === "carregando" && <p role="status">Carregando a agenda do {nome}…</p>}
       {agenda.estado === "fora" && <Aviso>A agenda do {nome} não respondeu.</Aviso>}
       {janela && (

@@ -135,6 +135,15 @@ function Preco({ cotacao }: { cotacao: Cotacao }) {
           <dd>{reais(linha.subtotal)}</dd>
         </div>
       ))}
+      {cotacao.desconto && (
+        <div>
+          <dt>
+            {cotacao.desconto.nome}
+            <small>{cotacao.desconto.rotulo}</small>
+          </dt>
+          <dd>{reais(-cotacao.desconto.valor)}</dd>
+        </div>
+      )}
       {cotacao.limpeza > 0 && (
         <div>
           <dt>Limpeza</dt>

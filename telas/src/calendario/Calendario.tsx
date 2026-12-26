@@ -16,8 +16,12 @@ type Props = {
   ultimo: Dia;
   selecao: Selecao;
   situacao: (dia: Dia) => Situacao;
+  nota?: (dia: Dia) => Nota | undefined;
   aoEscolher: (dia: Dia) => void;
 };
+
+/** O que aparece embaixo do número do dia. O tipo vai para o CSS. */
+export type Nota = { texto: string; leitura: string; tipo: string };
 
 const SEMANA = ["domingo", "segunda", "terça", "quarta", "quinta", "sexta", "sábado"];
 
@@ -43,7 +47,7 @@ const TECLAS: Record<string, (dia: Dia) => Dia> = {
 };
 
 /** Um mês no celular e dois no computador. Só um dia recebe o Tab, e as setas andam pelos outros. */
-export function Calendario({ primeiro, ultimo, selecao, situacao, aoEscolher }: Props) {
+export function Calendario({ primeiro, ultimo, selecao, situacao, nota, aoEscolher }: Props) {
   const quantos = useCabemDoisMeses() ? 2 : 1;
   const [foco, setFoco] = useState({
     dia: selecao.fase === "vazia" ? primeiro : selecao.entrada,
@@ -124,6 +128,7 @@ export function Calendario({ primeiro, ultimo, selecao, situacao, aoEscolher }: 
                       <BotaoDoDia
                         dia={dia}
                         situacao={situacao(dia)}
+                        nota={nota?.(dia)}
                         selecao={selecao}
                         recebeOTab={dia === diaDoTab}
                         aoTeclar={aoTeclar}
@@ -149,17 +154,19 @@ export function Calendario({ primeiro, ultimo, selecao, situacao, aoEscolher }: 
 type PropsDoDia = {
   dia: Dia;
   situacao: Situacao;
+  nota: Nota | undefined;
   selecao: Selecao;
   recebeOTab: boolean;
   aoTeclar: (evento: KeyboardEvent) => void;
   aoEscolher: () => void;
 };
 
-function BotaoDoDia({ dia, situacao, selecao, recebeOTab, aoTeclar, aoEscolher }: PropsDoDia) {
+function BotaoDoDia(props: PropsDoDia) {
+  const { dia, situacao, nota, selecao, recebeOTab, aoTeclar, aoEscolher } = props;
   const papel = papelNaSelecao(dia, selecao);
   const serve = situacao !== "ocupada" && situacao !== "fora";
   const ponta = papel === "entrada" || papel === "saida";
-  const leitura = ponta ? PONTA[papel] : LEITURA[situacao];
+  const leitura = nota?.leitura ?? (ponta ? PONTA[papel] : LEITURA[situacao]);
   return (
     <button
       type="button"
@@ -176,6 +183,7 @@ function BotaoDoDia({ dia, situacao, selecao, recebeOTab, aoTeclar, aoEscolher }
       onClick={serve ? aoEscolher : undefined}
     >
       <span>{Number(dia.slice(8))}</span>
+      {nota && <small data-tipo={nota.tipo}>{nota.texto}</small>}
     </button>
   );
 }

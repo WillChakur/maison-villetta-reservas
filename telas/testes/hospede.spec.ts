@@ -18,6 +18,7 @@ const pedidoCriado = (vence: number): Esquemas["PedidoCriado"] => ({
     disponivel: true,
     primeiraNoiteOcupada: null,
     linhas: [{ rotulo: "Diária", noites: 2, diaria: 340, subtotal: 680 }],
+    desconto: null,
     limpeza: 0,
     total: 680,
     sinal: 340,

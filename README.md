@@ -2,7 +2,7 @@
 
 [![CI](../../actions/workflows/ci.yml/badge.svg)](../../actions/workflows/ci.yml)
 
-Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido, anota a venda que fechou por fora e bloqueia datas em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb, o Booking e o Google Agenda.
+Sistema de reservas diretas para três chalés. O hóspede vê as datas livres e o preço, e o pedido dele segura as noites por 30 minutos. A anfitriã confirma o pedido, anota a venda que fechou por fora, bloqueia datas e acerta os preços em um painel, pelo celular. Uma API em Python com PostgreSQL mantém tudo em sincronia com o Airbnb, o Booking e o Google Agenda.
 
 [Abra a demonstração](https://reservas.nuvistudio.com.br), faça um pedido como hóspede e confirme no [painel da anfitriã](https://reservas.nuvistudio.com.br/painel/), que mostra a senha na própria tela. Os dados são inventados e recomeçam às 4h.
 
@@ -22,7 +22,7 @@ Este sistema guarda as reservas no PostgreSQL, calcula o preço no servidor e se
 ```mermaid
 flowchart LR
     hospede[Tela do hóspede] -- consulta, cota e pede --> api[API em FastAPI]
-    anfitria[Painel da anfitriã] -- confirma, anota, cancela e bloqueia --> api
+    anfitria[Painel da anfitriã] -- confirma, anota, cancela, bloqueia e põe preço --> api
     app[App da pousada] -- lê o canal de cada reserva --> api
     agendas[Airbnb, Booking e Google Agenda] -- iCal a cada 15 min --> api
     api <--> banco[(PostgreSQL 18)]
@@ -35,6 +35,8 @@ flowchart LR
 4. O Airbnb importa o calendário da API e bloqueia as noites confirmadas.
 
 Quando a anfitriã fecha uma venda por fora, como no WhatsApp, ela anota a reserva no painel. A reserva já entra confirmada e fecha as noites nos mesmos lugares.
+
+O preço de uma noite aberta no Airbnb também entra pelo painel. Uma pessoa copia o que o calendário de lá mostra, e o site passa a cobrar o mesmo, com os mesmos descontos. As outras noites seguem a tabela da família.
 
 ## Resultados medidos
 
@@ -104,6 +106,7 @@ docker compose -f infra/compose.demo.yml down -v
 | `GET /api/v1/disponibilidade` | Site | Lista as noites ocupadas dos próximos 12 meses |
 | `GET /api/v1/cotacao` | Site | Calcula o total e o sinal, e diz se as datas estão livres |
 | `POST /api/v1/pedidos` | Site | Segura as datas e devolve o link do WhatsApp |
+| `GET /api/v1/precos` | Site | Lista o preço de cada noite copiada do Airbnb e os descontos de cada chalé |
 | `POST /api/v1/admin/sessao` | Anfitriã | Entra com a senha e recebe um cookie que vale 12 horas |
 | `DELETE /api/v1/admin/sessao` | Anfitriã | Encerra a sessão |
 | `GET /api/v1/admin/pedidos` | Anfitriã | Lista os pedidos, as reservas diretas e os bloqueios que ainda valem |
@@ -111,6 +114,10 @@ docker compose -f infra/compose.demo.yml down -v
 | `POST /api/v1/admin/pedidos/{codigo}/cancelar` | Anfitriã | Cancela o pedido, a reserva ou o bloqueio e libera as datas |
 | `POST /api/v1/admin/reservas` | Anfitriã | Anota uma reserva que ela já fechou por fora |
 | `POST /api/v1/admin/bloqueios` | Anfitriã | Fecha datas sem hóspede |
+| `GET /api/v1/admin/precos/{chale}` | Anfitriã | Mostra quanto o site cobra em cada noite dos próximos 12 meses |
+| `PUT /api/v1/admin/precos/{chale}/noites` | Anfitriã | Guarda o preço que o Airbnb mostra em uma ou mais noites |
+| `DELETE /api/v1/admin/precos/{chale}/noites` | Anfitriã | Devolve as noites ao preço da tabela |
+| `PUT /api/v1/admin/precos/{chale}/descontos` | Anfitriã | Guarda os descontos do anúncio |
 | `GET /api/v1/ocupacoes` | App da pousada | Lista as reservas confirmadas e os bloqueios, com o canal de cada um |
 | `GET /calendarios/{chale}/{token}.ics` | Airbnb | Exporta as reservas diretas confirmadas e os bloqueios |
 | `GET /healthz` | Monitoramento | Mostra a situação do banco e de cada agenda |
@@ -120,6 +127,7 @@ docker compose -f infra/compose.demo.yml down -v
 - **Duas reservas diretas nunca dividem uma noite, e um bloqueio também não.** Quem garante é uma restrição de exclusão do PostgreSQL, não uma conferência no código. Uma trava por chalé evita os deadlocks que ela causa sob disputa.
 - **As reservas externas podem se sobrepor.** Elas já aconteceram fora daqui. Recusar uma delas só esconderia o conflito.
 - **O preço é igual ao do site, até no arredondamento.** Um teste executa o JavaScript publicado e compara centavo por centavo.
+- **O preço do Airbnb entra à mão.** Os termos de lá proíbem programas que leem o site, então nenhum programa daqui abre um anúncio.
 - **Uma falha na agenda nunca libera datas.** A API mantém a última versão boa e avisa em `/healthz`.
 - **Os tipos das telas saem da API.** Se um campo mudar no Python, a compilação das telas falha.
 - **A sessão da anfitriã fica em um cookie que o JavaScript não lê.** O servidor guarda só o resultado do `scrypt` da senha.

@@ -16,12 +16,12 @@ export default defineConfig({
   projects: [
     {
       name: "hospede",
-      testIgnore: ["**/login.spec.ts", "**/painel.spec.ts", "**/demonstracao.spec.ts"],
+      testIgnore: ["**/{login,painel,precos,demonstracao}.spec.ts"],
     },
     { name: "login", testMatch: "**/login.spec.ts" },
     {
       name: "painel",
-      testMatch: "**/painel.spec.ts",
+      testMatch: "**/{painel,precos}.spec.ts",
       dependencies: ["login"],
       use: { storageState: SESSAO },
     },

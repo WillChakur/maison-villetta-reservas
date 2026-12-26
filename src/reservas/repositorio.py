@@ -1,6 +1,6 @@
 """Todo o acesso ao PostgreSQL passa por aqui."""
 
-from collections.abc import AsyncIterator, Collection, Sequence
+from collections.abc import AsyncIterator, Collection, Mapping, Sequence
 from contextlib import asynccontextmanager
 from dataclasses import dataclass
 from datetime import date, datetime, timedelta
@@ -23,7 +23,7 @@ from reservas.dominio.pedidos import (
     Pedido,
     gerar_codigo,
 )
-from reservas.dominio.precos import Cotacao
+from reservas.dominio.precos import Cotacao, Descontos, PrecosDoAirbnb
 
 TENTATIVAS_DE_CODIGO = 5
 
@@ -338,6 +338,68 @@ class Repositorio:
                     ultimo_erro = EXCLUDED.ultimo_erro
                 """,
                 [fonte.chale, fonte.origem, self._relogio(), motivo],
+            )
+
+    async def precos_do_airbnb(self, chale: Chale, inicio: date, fim: date) -> PrecosDoAirbnb:
+        """As noites de [início, fim) que a anfitriã copiou de lá e os descontos do anúncio."""
+        async with self._pool.connection() as conexao:
+            cursor = await conexao.execute(
+                """
+                SELECT noite, centavos FROM precos_das_noites
+                WHERE chale = %s AND noite >= %s AND noite < %s
+                ORDER BY noite
+                """,
+                [chale, inicio, fim],
+            )
+            noites: dict[date, int] = dict(await cursor.fetchall())
+        return PrecosDoAirbnb(noites, await self.descontos(chale))
+
+    async def descontos(self, chale: Chale) -> Descontos:
+        async with self._pool.connection() as conexao:
+            cursor = await conexao.execute(
+                "SELECT semana, ultima_hora, dias_da_ultima_hora FROM descontos WHERE chale = %s",
+                [chale],
+            )
+            linha = await cursor.fetchone()
+        return Descontos(*linha) if linha else Descontos()
+
+    async def gravar_precos(self, chale: Chale, noites: Mapping[date, int]) -> None:
+        """Troca o preço de cada noite. Pode repetir."""
+        async with self._pool.connection() as conexao:
+            await conexao.execute(
+                """
+                INSERT INTO precos_das_noites (chale, noite, centavos)
+                SELECT %s::chale_id, * FROM unnest(%s::date[], %s::integer[])
+                ON CONFLICT (chale, noite) DO UPDATE SET centavos = EXCLUDED.centavos
+                """,
+                [chale, list(noites), list(noites.values())],
+            )
+
+    async def apagar_precos(self, chale: Chale, noites: Estadia) -> None:
+        """As noites voltam a seguir a tabela do site. Pode repetir."""
+        async with self._pool.connection() as conexao:
+            await conexao.execute(
+                "DELETE FROM precos_das_noites WHERE chale = %s AND noite >= %s AND noite < %s",
+                [chale, noites.entrada, noites.saida],
+            )
+
+    async def gravar_descontos(self, chale: Chale, descontos: Descontos) -> None:
+        async with self._pool.connection() as conexao:
+            await conexao.execute(
+                """
+                INSERT INTO descontos (chale, semana, ultima_hora, dias_da_ultima_hora)
+                VALUES (%s, %s, %s, %s)
+                ON CONFLICT (chale) DO UPDATE SET
+                    semana = EXCLUDED.semana,
+                    ultima_hora = EXCLUDED.ultima_hora,
+                    dias_da_ultima_hora = EXCLUDED.dias_da_ultima_hora
+                """,
+                [
+                    chale,
+                    descontos.semana,
+                    descontos.ultima_hora,
+                    descontos.dias_da_ultima_hora,
+                ],
             )
 
     @asynccontextmanager

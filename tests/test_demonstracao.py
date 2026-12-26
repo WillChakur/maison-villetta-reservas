@@ -83,6 +83,24 @@ async def test_o_pedido_do_visitante_e_o_mais_recente(
     assert max(pedidos, key=lambda item: item["criadoEm"])["codigo"] == codigo
 
 
+async def test_a_limpeza_traz_de_volta_os_precos_que_o_visitante_mudou(
+    api: Cliente, pool: Pool, relogio: Relogio
+) -> None:
+    await recomecar(pool, relogio())
+    exemplos = (await api.get("/api/v1/precos")).json()
+    do_piemont = "/api/v1/admin/precos/piemont"
+
+    noites = {"entrada": "2027-01-10", "saida": "2027-06-10", "preco": 5000}
+    await api.put(f"{do_piemont}/noites", json=noites, headers=ANFITRIA)
+    descontos = {"semana": 90, "ultimaHora": 90, "diasDaUltimaHora": 28}
+    await api.put(f"{do_piemont}/descontos", json=descontos, headers=ANFITRIA)
+    assert (await api.get("/api/v1/precos")).json() != exemplos
+    await recomecar(pool, relogio())
+
+    assert (await api.get("/api/v1/precos")).json() == exemplos
+    assert [len(exemplos[chale]["noites"]) for chale in Chale] == [60, 60, 60]
+
+
 # Das 21h à meia-noite, as agendas de exemplo já estão no dia seguinte, porque seguem o UTC.
 @pytest.mark.parametrize("dias_a_frente", [0, 1])
 def test_nenhum_exemplo_cai_em_cima_das_agendas(dias_a_frente: int) -> None:

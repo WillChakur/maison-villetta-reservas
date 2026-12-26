@@ -11,10 +11,14 @@ from psycopg import OperationalError
 from reservas.api.esquemas import (
     AgendaDesligada,
     AgendaLigada,
+    CalendarioDePrecos,
     CotacaoDaEstadia,
+    DescontoDaCotacao,
+    DescontosDoAnuncio,
     Dia,
     Erro,
     LinhaDaCotacao,
+    NoiteNoCalendario,
     NoitesDoChale,
     NovaSessao,
     NovoPedido,
@@ -22,6 +26,8 @@ from reservas.api.esquemas import (
     OcupacoesPorOrigem,
     PedidoCriado,
     PedidoDaAnfitria,
+    PrecoDasNoites,
+    PrecosDoChale,
     Saude,
     SaudeDaFonte,
 )
@@ -34,8 +40,15 @@ from reservas.dominio.pedidos import (
     link_do_whatsapp,
     validar_estadia,
     validar_periodo,
+    validar_preco,
 )
-from reservas.dominio.precos import Cotacao, TabelaDePrecos, calcular_estadia
+from reservas.dominio.precos import (
+    Cotacao,
+    Descontos,
+    TabelaDePrecos,
+    calcular_estadia,
+    copiar_do_airbnb,
+)
 from reservas.limites import LimitePorVisitante
 from reservas.repositorio import Repositorio
 from reservas.sessao import DURACAO, abrir_sessao, senha_confere, sessao_vale
@@ -178,7 +191,7 @@ async def cotacao(
     estadia = validar_estadia(entrada, saida, servicos.relogio().date(), servicos.tabela)
     await _exigir_agendas(servicos, chale)
     ocupado = await servicos.repositorio.periodos_ocupados(chale, entrada, saida)
-    valores = calcular_estadia(servicos.tabela, chale, estadia)
+    valores = await _calcular(servicos, chale, estadia)
     primeira_noite_ocupada = ocupado[0][0] if ocupado else None
     return _montar_cotacao(servicos.tabela, chale, estadia, valores, primeira_noite_ocupada)
 
@@ -195,7 +208,7 @@ async def criar_pedido(novo: NovoPedido, servicos: ServicosDaApi) -> PedidoCriad
     """Cria a pré-reserva e devolve o link do WhatsApp com o resumo e o código do pedido."""
     estadia = validar_estadia(novo.entrada, novo.saida, servicos.relogio().date(), servicos.tabela)
     await _exigir_agendas(servicos, novo.chale)
-    valores = calcular_estadia(servicos.tabela, novo.chale, estadia)
+    valores = await _calcular(servicos, novo.chale, estadia)
     pedido = await servicos.repositorio.criar_pedido(novo.chale, estadia, novo.pessoas, valores)
     assert pedido.expira_em
     return PedidoCriado(
@@ -204,6 +217,26 @@ async def criar_pedido(novo: NovoPedido, servicos: ServicosDaApi) -> PedidoCriad
         cotacao=_montar_cotacao(servicos.tabela, novo.chale, estadia, valores, None),
         whatsapp_base_url=link_do_whatsapp(servicos.config.numero_do_whatsapp, pedido),
     )
+
+
+@publicas.get(
+    "/api/v1/precos",
+    tags=["Site"],
+    summary="As noites que custam o mesmo que no Airbnb",
+    responses=_erros(503),
+)
+async def precos(servicos: ServicosDaApi) -> dict[Chale, PrecosDoChale]:
+    """De hoje em diante. As noites que não estão aqui seguem a tabela que vai na página do site."""
+    hoje = servicos.relogio().date()
+    fim = hoje + timedelta(days=DIAS_DE_AGENDA)
+    publicados = {}
+    for chale in Chale:
+        do_airbnb = await servicos.repositorio.precos_do_airbnb(chale, hoje, fim)
+        publicados[chale] = PrecosDoChale(
+            noites=dict(do_airbnb.noites),
+            descontos=DescontosDoAnuncio.model_validate(do_airbnb.descontos),
+        )
+    return publicados
 
 
 @publicas.post(
@@ -295,6 +328,77 @@ async def cancelar(codigo: str, servicos: ServicosDaApi) -> PedidoDaAnfitria:
     return _montar_pedido(await servicos.repositorio.cancelar(codigo))
 
 
+@da_anfitria.get(
+    "/precos/{chale}", summary="O calendário de preços do chalé", responses=_erros(400)
+)
+async def calendario_de_precos(chale: Chale, servicos: ServicosDaApi) -> CalendarioDePrecos:
+    """Mostra cada noite como o calendário do Airbnb, para comparar os dois."""
+    hoje = servicos.relogio().date()
+    agenda = Estadia(hoje, hoje + timedelta(days=DIAS_DE_AGENDA))
+    do_airbnb = await servicos.repositorio.precos_do_airbnb(chale, agenda.entrada, agenda.saida)
+
+    def preco(noite: date) -> NoiteNoCalendario:
+        copiado = do_airbnb.de_hoje(noite, hoje)
+        if copiado is not None:
+            return NoiteNoCalendario(preco=copiado, da_tabela=False)
+        _, da_tabela = servicos.tabela.diaria_de(chale, noite)
+        return NoiteNoCalendario(preco=da_tabela, da_tabela=True)
+
+    return CalendarioDePrecos(
+        noites={noite: preco(noite) for noite in agenda},
+        descontos=DescontosDoAnuncio.model_validate(do_airbnb.descontos),
+    )
+
+
+@da_anfitria.put(
+    "/precos/{chale}/noites",
+    summary="Copia para o site o preço que o Airbnb mostra",
+    responses=_erros(400, 422),
+)
+async def mudar_precos(
+    chale: Chale, novo: PrecoDasNoites, servicos: ServicosDaApi
+) -> CalendarioDePrecos:
+    """Pode repetir sem efeito."""
+    hoje = servicos.relogio().date()
+    noites = validar_periodo(novo.entrada, novo.saida, hoje)
+    for preco in (novo.preco, novo.no_fim_de_semana):
+        if preco is not None:
+            validar_preco(preco)
+    descontos = await servicos.repositorio.descontos(chale)
+    await servicos.repositorio.gravar_precos(
+        chale, copiar_do_airbnb(noites, novo.preco, novo.no_fim_de_semana, descontos, hoje)
+    )
+    return await calendario_de_precos(chale, servicos)
+
+
+@da_anfitria.delete(
+    "/precos/{chale}/noites",
+    summary="Devolve as noites à tabela do site",
+    responses=_erros(400, 422),
+)
+async def voltar_a_tabela(
+    chale: Chale, entrada: Dia, saida: Dia, servicos: ServicosDaApi
+) -> CalendarioDePrecos:
+    """Pode repetir sem efeito."""
+    noites = validar_periodo(entrada, saida, servicos.relogio().date())
+    await servicos.repositorio.apagar_precos(chale, noites)
+    return await calendario_de_precos(chale, servicos)
+
+
+@da_anfitria.put(
+    "/precos/{chale}/descontos",
+    summary="Copia os descontos do anúncio",
+    responses=_erros(400, 422),
+)
+async def mudar_descontos(
+    chale: Chale, novos: DescontosDoAnuncio, servicos: ServicosDaApi
+) -> CalendarioDePrecos:
+    """O preço cheio de cada noite continua o mesmo, como no Airbnb."""
+    descontos = Descontos(novos.semana, novos.ultima_hora, novos.dias_da_ultima_hora)
+    await servicos.repositorio.gravar_descontos(chale, descontos)
+    return await calendario_de_precos(chale, servicos)
+
+
 @publicas.get(
     "/api/v1/ocupacoes",
     tags=["App da pousada"],
@@ -382,6 +486,12 @@ async def _exigir_agendas(servicos: Servicos, chale: Chale) -> list[datetime]:
     return momentos
 
 
+async def _calcular(servicos: Servicos, chale: Chale, estadia: Estadia) -> Cotacao:
+    do_airbnb = await servicos.repositorio.precos_do_airbnb(chale, estadia.entrada, estadia.saida)
+    hoje = servicos.relogio().date()
+    return calcular_estadia(servicos.tabela, do_airbnb, chale, estadia, hoje)
+
+
 def _montar_cotacao(
     tabela: TabelaDePrecos,
     chale: Chale,
@@ -406,6 +516,15 @@ def _montar_cotacao(
             )
             for linha in valores.linhas
         ],
+        desconto=(
+            DescontoDaCotacao(
+                nome=valores.desconto.nome,
+                rotulo=valores.desconto.rotulo,
+                valor=valores.desconto.valor,
+            )
+            if valores.desconto
+            else None
+        ),
         limpeza=valores.limpeza,
         total=valores.total,
         sinal=valores.sinal,

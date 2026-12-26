@@ -205,7 +205,7 @@ async def test_mesma_estadia_nas_duas_agendas_e_em_reserva_direta_vira_um_period
         Chale.MAISON,
         Estadia(date(2027, 1, 15), date(2027, 1, 18)),
         2,
-        Cotacao((), 0, 1200_00, 600_00),
+        Cotacao((), None, 0, 1200_00, 600_00),
     )
     await repositorio.confirmar(pedido.codigo)
     agendas.publicar(FONTE_GOOGLE, ("g", "20270115", "20270118"))

@@ -32,7 +32,7 @@ from reservas.db import aplicar_esquema, criar_pool
 from reservas.dominio.chales import Chale
 from reservas.dominio.datas import DIAS_DE_AGENDA, Estadia, agora
 from reservas.dominio.pedidos import Origem
-from reservas.dominio.precos import calcular_estadia, carregar_tabela
+from reservas.dominio.precos import PrecosDoAirbnb, calcular_estadia, carregar_tabela
 from reservas.repositorio import Repositorio
 from reservas.sincronizacao import criar_cliente, sincronizar_tudo
 
@@ -273,7 +273,7 @@ def medir_cotacoes() -> None:
     for _ in range(RODADAS):
         inicio = time.perf_counter()
         for chale, estadia in pedidos:
-            calcular_estadia(tabela, chale, estadia)
+            calcular_estadia(tabela, PrecosDoAirbnb({}), chale, estadia, HOJE)
         tempos.append((time.perf_counter() - inicio) * 1000)
     print(
         f"\n{len(pedidos):_} cotações em memória, sem banco: {median(tempos):.0f} ms, "

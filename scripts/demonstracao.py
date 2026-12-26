@@ -1,6 +1,6 @@
-"""Enche a demonstração de pedidos inventados e recomeça toda madrugada.
+"""Enche a demonstração de pedidos e preços inventados e recomeça toda madrugada.
 
-Apaga todos os pedidos e bloqueios. Por isso fica fora da imagem da API, e só o
+Apaga todos os pedidos, bloqueios e preços. Por isso fica fora da imagem da API, e só o
 infra/compose.demo.yml o usa.
 """
 
@@ -18,7 +18,12 @@ from reservas.config import TABELA_DE_PRECOS
 from reservas.db import Pool, criar_pool
 from reservas.dominio.chales import Chale
 from reservas.dominio.datas import FUSO, Estadia, Relogio, agora
-from reservas.dominio.precos import calcular_estadia, carregar_tabela
+from reservas.dominio.precos import (
+    Descontos,
+    calcular_estadia,
+    carregar_tabela,
+    copiar_do_airbnb,
+)
 from reservas.repositorio import Repositorio
 
 BANCO = "demonstracao"
@@ -52,6 +57,23 @@ CONFIRMADOS = (
 )
 BLOQUEIO = Exemplo(Chale.PIEMONT, em_dias=24, noites=3)
 
+# As noites que já têm o preço do Airbnb. As outras seguem a tabela.
+DIAS_COPIADOS = 60
+
+
+@dataclass(frozen=True, slots=True)
+class NoAirbnb:
+    preco: int
+    no_fim_de_semana: int
+    descontos: Descontos
+
+
+NO_AIRBNB = {
+    Chale.MAISON: NoAirbnb(360_00, 450_00, Descontos(semana=20)),
+    Chale.VILLETTA: NoAirbnb(560_00, 640_00, Descontos(ultima_hora=5)),
+    Chale.PIEMONT: NoAirbnb(490_00, 620_00, Descontos(semana=15, ultima_hora=5)),
+}
+
 
 def proxima_limpeza(momento: datetime) -> datetime:
     hoje = datetime.combine(momento, HORA_DA_LIMPEZA)
@@ -63,13 +85,23 @@ async def recomecar(pool: Pool, momento: datetime) -> None:
     async with pool.connection() as conexao:
         # As reservas das agendas externas ficam, porque a API cuida delas.
         await conexao.execute("DELETE FROM ocupacoes WHERE origem IN ('direta', 'bloqueio')")
+        await conexao.execute("DELETE FROM precos_das_noites")
 
     hoje = momento.date()
     tabela = carregar_tabela(TABELA_DE_PRECOS)
     repositorio = Repositorio(pool, parado_em(momento))
+    copiadas = Estadia(hoje, hoje + timedelta(days=DIAS_COPIADOS))
+    for chale, la in NO_AIRBNB.items():
+        noites = copiar_do_airbnb(copiadas, la.preco, la.no_fim_de_semana, la.descontos, hoje)
+        await repositorio.gravar_descontos(chale, la.descontos)
+        await repositorio.gravar_precos(chale, noites)
+
     for exemplo in ESPERANDO_O_SINAL + CONFIRMADOS:
         estadia = exemplo.estadia(hoje)
-        cotacao = calcular_estadia(tabela, exemplo.chale, estadia)
+        do_airbnb = await repositorio.precos_do_airbnb(
+            exemplo.chale, estadia.entrada, estadia.saida
+        )
+        cotacao = calcular_estadia(tabela, do_airbnb, exemplo.chale, estadia, hoje)
         na_hora_do_pedido = Repositorio(pool, parado_em(momento - exemplo.feito_ha))
         pedido = await na_hora_do_pedido.criar_pedido(exemplo.chale, estadia, 2, cotacao)
         if exemplo in CONFIRMADOS:

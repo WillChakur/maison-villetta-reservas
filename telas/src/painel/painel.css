@@ -111,6 +111,82 @@
   box-shadow: inset 0 0 0 1px var(--terracota);
 }
 
+.partes {
+  display: flex;
+  padding: 0 0.25rem;
+  border-bottom: 1px solid var(--linha);
+}
+
+.partes a {
+  display: grid;
+  place-items: center;
+  min-height: 3rem;
+  padding: 0 0.75rem;
+  color: var(--suave);
+  text-decoration: none;
+}
+
+.partes a[aria-current="page"] {
+  box-shadow: inset 0 -2px var(--verde);
+  color: var(--verde);
+  font-weight: 600;
+}
+
+/* O dia em cima e o preço embaixo, como no calendário do Airbnb. */
+.dia:has(small) {
+  display: grid;
+  align-content: center;
+  height: 3.25rem;
+  line-height: 1.3;
+}
+
+.dia small,
+.legenda small {
+  color: var(--suave);
+  font-size: 0.8125rem;
+  font-variant-numeric: tabular-nums;
+}
+
+.dia small[data-tipo="copiado"],
+.legenda small[data-tipo="copiado"] {
+  color: var(--verde);
+  font-weight: 700;
+}
+
+.dia[data-papel="entrada"] small,
+.dia[data-papel="saida"] small {
+  color: inherit;
+}
+
+.legenda-de-precos li::before {
+  content: none;
+}
+
+.precos .botao + .botao {
+  margin-top: 0.75rem;
+}
+
+/* O botão do formulário para longe da borda da tela quando ele aparece. */
+.precos > div {
+  scroll-margin: 1rem;
+}
+
+.precos .aviso,
+.descontos + .aviso {
+  margin-top: 1.25rem;
+}
+
+.descontos summary {
+  display: grid;
+  align-items: center;
+  width: fit-content;
+  min-height: var(--toque);
+  color: var(--verde);
+  text-decoration: underline;
+  text-underline-offset: 0.2em;
+  cursor: pointer;
+}
+
 .pergunta {
   width: min(26rem, 100% - 2rem);
   padding: 1.25rem;
@@ -127,6 +203,12 @@
 
 .pergunta::backdrop {
   background: rgb(47 44 39 / 0.6);
+}
+
+@media (min-width: 48rem) {
+  .partes {
+    padding-inline: 1.25rem;
+  }
 }
 
 @media (min-width: 40rem) {

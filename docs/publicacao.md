@@ -142,6 +142,17 @@ Abra `https://reservas.exemplo.com.br/painel/` no celular e entre com a senha. A
 
 O calendário fica no fim da página. Escolha a primeira noite e o dia em que o chalé fica livre. Depois toque em **Anotar reserva**, se você já fechou a venda por fora, ou em **Bloquear**, se o chalé vai ficar vazio. Para liberar um bloqueio, toque nele no calendário.
 
+### Conferir os preços com o Airbnb
+
+Faça isto uma vez por mês, e sempre que abrir um mês novo no Airbnb. Quem confere é uma pessoa. Os termos do Airbnb proíbem programas que leem o site.
+
+1. Abra o calendário do anúncio no Airbnb e, em outra janela, a seção **Preços** do painel.
+2. Escolha o chalé e compare os meses que estão abertos lá. Os preços em verde foram copiados do Airbnb.
+3. Toque na noite que mudou, digite o valor que aparece no Airbnb e toque em **Guardar**. A escolha passa para a noite seguinte. Para mudar várias de uma vez, toque na primeira e na última.
+4. Compare os descontos do anúncio com os do fim da página.
+
+Digite o valor como ele aparece, sem descontar nada. O site mostra a mudança em até um minuto. O `precos.php` dele busca a lista em `https://reservas.exemplo.com.br/api/v1/precos` e guarda a última boa, para o caso de o sistema cair.
+
 ### Fazer e restaurar uma cópia do banco
 
 As reservas diretas só existem neste banco. Agende a cópia diária e guarde o arquivo fora do servidor.

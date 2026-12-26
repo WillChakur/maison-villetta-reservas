@@ -12,6 +12,8 @@ from reservas.dominio.precos import TabelaDePrecos, formatar_reais
 
 PRAZO_DO_SINAL = timedelta(minutes=30)
 TEMPO_NA_LISTA = timedelta(days=7)
+# Fora disso, faltou ou sobrou um número na digitação.
+MENOR_PRECO, MAIOR_PRECO = 100_00, 5_000_00
 
 # Sem 0, O, 1, I e L, que se confundem quando alguém lê o código em voz alta.
 LETRAS_DO_CODIGO = "23456789ABCDEFGHJKMNPQRSTUVWXYZ"
@@ -84,6 +86,12 @@ def validar_periodo(entrada: date, saida: date, hoje: date) -> Estadia:
     if saida > ultima_saida:
         raise RegraViolada("fora_da_agenda", f"A agenda vai até {por_extenso(ultima_saida)}.")
     return Estadia(entrada, saida)
+
+
+def validar_preco(preco: int) -> None:
+    if not MENOR_PRECO <= preco <= MAIOR_PRECO:
+        menor, maior = formatar_reais(MENOR_PRECO), formatar_reais(MAIOR_PRECO)
+        raise RegraViolada("preco_fora_do_comum", f"O preço da noite vai de {menor} a {maior}.")
 
 
 def validar_estadia(entrada: date, saida: date, hoje: date, tabela: TabelaDePrecos) -> Estadia:

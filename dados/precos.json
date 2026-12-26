@@ -12,16 +12,18 @@
     },
     "piemont": {
       "diaria": 450,
-      "fimDeSemana": 650,
+      "fimDeSemana": 590,
       "limpeza": 0
     }
   },
   "minimoNoites": 1,
+  "sinal": 0.5,
   "temporadas": [
     {
       "nome": "Natal",
       "de": "2026-12-23",
       "ate": "2026-12-25",
+      "minimoNoites": 2,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -32,13 +34,13 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 2
+      }
     },
     {
       "nome": "Réveillon",
       "de": "2026-12-29",
       "ate": "2027-01-01",
+      "minimoNoites": 3,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -49,13 +51,13 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 3
+      }
     },
     {
       "nome": "Carnaval",
       "de": "2027-02-05",
       "ate": "2027-02-09",
+      "minimoNoites": 3,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -66,13 +68,13 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 2
+      }
     },
     {
       "nome": "Páscoa",
       "de": "2027-03-25",
       "ate": "2027-03-27",
+      "minimoNoites": 2,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -83,13 +85,13 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 2
+      }
     },
     {
       "nome": "Feriado de 1º de maio",
       "de": "2027-04-30",
       "ate": "2027-05-01",
+      "minimoNoites": 2,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -100,13 +102,13 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 2
+      }
     },
     {
       "nome": "Corpus Christi",
       "de": "2027-05-26",
       "ate": "2027-05-29",
+      "minimoNoites": 2,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -117,13 +119,13 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 2
+      }
     },
     {
       "nome": "Temporada de inverno",
       "de": "2027-06-01",
       "ate": "2027-07-31",
+      "minimoNoites": 2,
       "tarifas": {
         "maison": {
           "diaria": 480,
@@ -137,13 +139,13 @@
           "diaria": 650,
           "fimDeSemana": 780
         }
-      },
-      "minimoNoites": 2
+      }
     },
     {
       "nome": "Feriado de 7 de setembro",
       "de": "2027-09-04",
       "ate": "2027-09-06",
+      "minimoNoites": 2,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -154,13 +156,13 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 2
+      }
     },
     {
       "nome": "Feriado de 12 de outubro",
       "de": "2027-10-09",
       "ate": "2027-10-11",
+      "minimoNoites": 2,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -171,13 +173,13 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 2
+      }
     },
     {
       "nome": "Feriado de Finados",
       "de": "2027-10-30",
       "ate": "2027-11-01",
+      "minimoNoites": 2,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -188,13 +190,13 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 2
+      }
     },
     {
       "nome": "Feriado de 15 de novembro",
       "de": "2027-11-12",
       "ate": "2027-11-14",
+      "minimoNoites": 2,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -205,13 +207,13 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 2
+      }
     },
     {
       "nome": "Feriado de 20 de novembro",
       "de": "2027-11-19",
       "ate": "2027-11-20",
+      "minimoNoites": 2,
       "tarifas": {
         "maison": {
           "diaria": 500
@@ -222,9 +224,41 @@
         "piemont": {
           "diaria": 700
         }
-      },
-      "minimoNoites": 2
+      }
+    },
+    {
+      "nome": "Natal",
+      "de": "2027-12-23",
+      "ate": "2027-12-25",
+      "minimoNoites": 2,
+      "tarifas": {
+        "maison": {
+          "diaria": 600
+        },
+        "villetta": {
+          "diaria": 860
+        },
+        "piemont": {
+          "diaria": 840
+        }
+      }
+    },
+    {
+      "nome": "Réveillon",
+      "de": "2027-12-29",
+      "ate": "2028-01-01",
+      "minimoNoites": 3,
+      "tarifas": {
+        "maison": {
+          "diaria": 600
+        },
+        "villetta": {
+          "diaria": 860
+        },
+        "piemont": {
+          "diaria": 840
+        }
+      }
     }
-  ],
-  "sinal": 0.5
+  ]
 }
